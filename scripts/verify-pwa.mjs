@@ -84,6 +84,22 @@ for (const id of requiredSprites) {
   }
 }
 
+const requiredRooms = ['studio', 'sakura', 'observatory', 'terrarium'];
+for (const id of requiredRooms) {
+  const rel = `rooms/${id}.webp`;
+  const full = join(distDir, rel);
+  if (!existsSync(full)) {
+    fail(`Missing 3D diorama room backdrop: dist/${rel}`);
+  }
+  const sizeKb = statSync(full).size / 1024;
+  if (sizeKb > 140) {
+    fail(`Room backdrop ${rel} exceeds 140 KB budget (${sizeKb.toFixed(1)} KB)`);
+  }
+  if (!sw.includes(`./${rel}`)) {
+    fail(`Room backdrop ./${rel} is not included in Service Worker PRECACHE_URLS`);
+  }
+}
+
 console.log(
-  '✓ PWA Verification passed: HTML metadata, Service Worker, Manifest, PNG icons, and all 8 WebP 3D sprites verified.'
+  '✓ PWA Verification passed: HTML metadata, Service Worker, Manifest, PNG icons, 8 3D sprites, and 4 3D diorama rooms verified.'
 );

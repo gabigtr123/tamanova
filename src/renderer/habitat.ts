@@ -35,6 +35,33 @@ interface ToyBall {
   bouncesLeft: number;
 }
 
+const ROOM_IMAGE_PATHS: Record<RoomThemeId, string> = {
+  studio: './rooms/studio.webp',
+  sakura: './rooms/sakura.webp',
+  observatory: './rooms/observatory.webp',
+  terrarium: './rooms/terrarium.webp',
+};
+
+const roomCache = new Map<RoomThemeId, HTMLImageElement>();
+
+export function preloadRoomBackdrops(): void {
+  if (typeof Image === 'undefined') return;
+  for (const id of Object.keys(ROOM_IMAGE_PATHS) as RoomThemeId[]) {
+    if (roomCache.has(id)) continue;
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = ROOM_IMAGE_PATHS[id];
+    roomCache.set(id, img);
+  }
+}
+
+export function getLoadedRoomBackdrop(room: RoomThemeId): HTMLImageElement | null {
+  if (!roomCache.has(room)) preloadRoomBackdrops();
+  const img = roomCache.get(room);
+  if (img && img.complete && img.naturalWidth > 0) return img;
+  return null;
+}
+
 export class HabitatRenderer {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
@@ -86,12 +113,13 @@ export class HabitatRenderer {
     this.onBallHit = callbacks.onBallHit;
 
     preloadAllSprites();
+    preloadRoomBackdrops();
 
-    for (let i = 0; i < 32; i += 1) {
+    for (let i = 0; i < 34; i += 1) {
       this.ambient.push({
         x: Math.random(),
         y: Math.random(),
-        speed: 0.03 + Math.random() * 0.07,
+        speed: 0.03 + Math.random() * 0.065,
         drift: (Math.random() - 0.5) * 0.035,
         size: 2 + Math.random() * 4,
         phase: Math.random() * Math.PI * 2,
@@ -123,7 +151,7 @@ export class HabitatRenderer {
     const y = clientY - rect.top;
     this.draggedFood = { food, x, y };
     if (rect.width > 0 && !this.state.isSleeping && this.state.stage !== 'egg') {
-      this.petTargetXRatio = Math.max(0.22, Math.min(0.78, x / rect.width));
+      this.petTargetXRatio = Math.max(0.24, Math.min(0.76, x / rect.width));
     }
   }
 
@@ -134,7 +162,7 @@ export class HabitatRenderer {
     const w = Math.max(1, rect.width);
     const h = Math.max(1, rect.height);
     const petX = w * this.petXRatio;
-    const petY = h * 0.62;
+    const petY = h * 0.65;
     return Math.hypot(x - petX, y - petY) < Math.min(w, h) * 0.34;
   }
 
@@ -142,7 +170,7 @@ export class HabitatRenderer {
     const { width, height } = this.getCssSize();
     this.toyBall = {
       x: width * (0.25 + Math.random() * 0.5),
-      y: height * 0.24,
+      y: height * 0.26,
       vx: (Math.random() > 0.5 ? 1 : -1) * (110 + Math.random() * 70),
       vy: -60,
       radius: 17,
@@ -157,7 +185,7 @@ export class HabitatRenderer {
   ): void {
     const { width, height } = this.getCssSize();
     const px = width * this.petXRatio;
-    const py = height * 0.61;
+    const py = height * 0.64;
 
     if (kind === 'pet') {
       this.bounceVy = 210;
@@ -252,7 +280,6 @@ export class HabitatRenderer {
       this.lastPointerY = y;
       this.strokeDistance = 0;
 
-      // Tap bouncing toy ball to bat it!
       if (this.toyBall && Math.hypot(x - this.toyBall.x, y - this.toyBall.y) < 42) {
         this.toyBall.vy = -340;
         this.toyBall.vx = (this.toyBall.x - x) * 6 + (Math.random() - 0.5) * 80;
@@ -261,8 +288,7 @@ export class HabitatRenderer {
         return;
       }
 
-      // Tap floor mess to clean
-      const floorY = h * 0.725;
+      const floorY = h * 0.77;
       for (const mess of this.state.messes) {
         const mx = w * mess.xRatio;
         if (Math.hypot(x - mx, y - floorY) < 34) {
@@ -272,12 +298,12 @@ export class HabitatRenderer {
       }
 
       const petX = w * this.petXRatio;
-      const petY = h * 0.61;
+      const petY = h * 0.65;
       if (Math.hypot(x - petX, y - petY) < Math.min(w, h) * 0.28) {
         this.pointerDownOnPet = true;
         this.onPetTap();
       } else if (!this.state.isSleeping && this.state.stage !== 'egg' && !this.isFocusing) {
-        this.petTargetXRatio = Math.max(0.2, Math.min(0.8, x / w));
+        this.petTargetXRatio = Math.max(0.24, Math.min(0.76, x / w));
         this.facing = this.petTargetXRatio >= this.petXRatio ? 1 : -1;
       }
     };
@@ -289,11 +315,9 @@ export class HabitatRenderer {
       const w = Math.max(1, rect.width);
       const h = Math.max(1, rect.height);
 
-      // Gentle tilt toward cursor/finger
       const nx = (x / w - this.petXRatio) * 2;
-      this.tiltAngle = Math.max(-0.08, Math.min(0.08, nx * 0.08));
+      this.tiltAngle = Math.max(-0.075, Math.min(0.075, nx * 0.075));
 
-      // Stroke-to-pet gesture when dragging smoothly over the companion
       if (this.pointerDownOnPet && ev.buttons > 0) {
         const d = Math.hypot(x - this.lastPointerX, y - this.lastPointerY);
         this.strokeDistance += d;
@@ -304,7 +328,7 @@ export class HabitatRenderer {
           this.strokeDistance = 0;
           this.squashX = 1.09;
           this.squashY = 0.92;
-          this.spawnBurst(w * this.petXRatio, h * 0.54, 'heart', '#E86A4A', 3);
+          this.spawnBurst(w * this.petXRatio, h * 0.56, 'heart', '#E86A4A', 3);
           soundEngine.vibrate(10);
         }
       }
@@ -342,7 +366,6 @@ export class HabitatRenderer {
   private update(dt: number, timeSec: number): void {
     const { width, height } = this.getCssSize();
 
-    // Spring bounce physics
     if (this.bounceY > 0 || this.bounceVy !== 0) {
       this.bounceY += this.bounceVy * dt;
       this.bounceVy -= 820 * dt;
@@ -365,10 +388,9 @@ export class HabitatRenderer {
     if (this.eatingTimer > 0) this.eatingTimer = Math.max(0, this.eatingTimer - dt);
     if (this.ballCooldown > 0) this.ballCooldown = Math.max(0, this.ballCooldown - dt);
 
-    // Toy ball physics & companion chasing!
     if (this.toyBall) {
       const ball = this.toyBall;
-      const floorY = height * 0.725 - ball.radius;
+      const floorY = height * 0.77 - ball.radius;
       ball.vy += 680 * dt;
       ball.x += ball.vx * dt;
       ball.y += ball.vy * dt;
@@ -390,11 +412,10 @@ export class HabitatRenderer {
         if (Math.abs(ball.vy) > 90) soundEngine.playBounce();
       }
 
-      // Companion eagerly chases the bouncing ball
       if (!this.state.isSleeping && this.state.stage !== 'egg') {
-        this.petTargetXRatio = Math.max(0.18, Math.min(0.82, ball.x / width));
+        this.petTargetXRatio = Math.max(0.24, Math.min(0.76, ball.x / width));
         const petX = width * this.petXRatio;
-        const petY = height * 0.62;
+        const petY = height * 0.65;
         if (Math.hypot(ball.x - petX, ball.y - petY) < 64 && this.ballCooldown <= 0) {
           ball.vy = -380;
           ball.vx = (Math.random() > 0.5 ? 1 : -1) * (130 + Math.random() * 90);
@@ -411,38 +432,35 @@ export class HabitatRenderer {
       }
     }
 
-    // Autonomous wandering
     if (this.state.stage === 'egg' || this.state.isSleeping || this.isFocusing) {
       this.petTargetXRatio = 0.5;
     } else if (!this.toyBall && !this.draggedFood && timeSec > this.nextWanderAt) {
-      this.petTargetXRatio = 0.28 + Math.random() * 0.44;
-      this.nextWanderAt = timeSec + 4.5 + Math.random() * 5;
+      this.petTargetXRatio = 0.34 + Math.random() * 0.32;
+      this.nextWanderAt = timeSec + 5 + Math.random() * 5;
     }
 
     const dx = this.petTargetXRatio - this.petXRatio;
     if (Math.abs(dx) > 0.008) {
-      const speed = this.toyBall ? 0.46 : 0.14;
+      const speed = this.toyBall ? 0.46 : 0.13;
       const step = Math.sign(dx) * Math.min(Math.abs(dx), dt * speed);
       this.petXRatio += step;
       this.facing = dx >= 0 ? 1 : -1;
-      // Gentle walk bob
       if (this.bounceY === 0 && !this.state.isSleeping) {
-        this.tiltAngle = Math.sin(timeSec * 14) * 0.045;
+        this.tiltAngle = Math.sin(timeSec * 14) * 0.04;
       }
     }
 
-    // Periodic sleep Zzz
     if (this.state.isSleeping && Math.random() < dt * 1.1) {
       this.particles.push({
         x: width * this.petXRatio + 28,
-        y: height * 0.48,
+        y: height * 0.52,
         vx: 10 + Math.random() * 10,
         vy: -24 - Math.random() * 12,
         life: 0,
         maxLife: 1.9,
         size: 14,
         kind: 'zzz',
-        color: '#F5EFE2',
+        color: '#FFF7E8',
       });
     }
 
@@ -492,307 +510,109 @@ export class HabitatRenderer {
     return mode;
   }
 
-  private drawSanctuaryArchitecture(
+  private drawDioramaRoom(
     ctx: CanvasRenderingContext2D,
     w: number,
     h: number,
     timeSec: number,
     room: RoomThemeId
   ): { isNight: boolean } {
-    const forceNight = this.state.isSleeping || room === 'observatory';
-    const sky = getSkyPalette(new Date(), forceNight);
-    const isNight = sky.phase === 'night';
-    const floorY = h * 0.67;
+    const sky = getSkyPalette(new Date(), this.state.isSleeping);
+    const isNight = sky.phase === 'night' || room === 'observatory';
+    const img = getLoadedRoomBackdrop(room);
 
-    // 1. Minimalist architectural interior wall backdrop
-    const wallPalette: Record<RoomThemeId, { top: string; bot: string }> = {
-      studio: isNight ? { top: '#1E232E', bot: '#2A2D36' } : { top: '#F5EFE5', bot: '#EAE1D2' },
-      sakura: isNight ? { top: '#241F2D', bot: '#31293A' } : { top: '#F7EFEF', bot: '#EFE1E3' },
-      observatory: { top: '#131A29', bot: '#1C2538' },
-      terrarium: isNight ? { top: '#182622', bot: '#21332C' } : { top: '#E9F0EA', bot: '#DAE5DC' },
-    };
+    if (img) {
+      // Crisp aspect-ratio cover fit aligned slightly lower so woven circular rug sits cleanly at y ~ 0.77
+      const imgRatio = img.naturalWidth / img.naturalHeight;
+      const viewRatio = w / h;
+      let drawW: number;
+      let drawH: number;
+      let drawX = 0;
+      let drawY = 0;
 
-    const wall = wallPalette[room];
-    const wallGrad = ctx.createLinearGradient(0, 0, 0, floorY);
-    wallGrad.addColorStop(0, wall.top);
-    wallGrad.addColorStop(1, wall.bot);
-    ctx.fillStyle = wallGrad;
-    ctx.fillRect(0, 0, w, floorY);
+      if (viewRatio > imgRatio) {
+        drawW = w;
+        drawH = w / imgRatio;
+        drawY = (h - drawH) * 0.62;
+      } else {
+        drawH = h;
+        drawW = h * imgRatio;
+        drawX = (w - drawW) * 0.5;
+      }
+      ctx.drawImage(img, drawX, drawY, drawW, drawH);
+    } else {
+      const fallback = ctx.createLinearGradient(0, 0, 0, h);
+      fallback.addColorStop(0, '#EFE6D8');
+      fallback.addColorStop(1, '#D9C8B2');
+      ctx.fillStyle = fallback;
+      ctx.fillRect(0, 0, w, h);
+    }
 
-    // 2. Large panoramic arched sanctuary window
-    const winW = Math.min(w * 0.78, 340);
-    const winH = h * 0.42;
-    const winX = (w - winW) / 2;
-    const winY = h * 0.14;
-    const archR = winW * 0.5;
-
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(winX, winY + winH);
-    ctx.lineTo(winX, winY + archR * 0.78);
-    ctx.quadraticCurveTo(winX, winY, winX + archR, winY);
-    ctx.quadraticCurveTo(winX + winW, winY, winX + winW, winY + archR * 0.78);
-    ctx.lineTo(winX + winW, winY + winH);
-    ctx.closePath();
-    ctx.clip();
-
-    // Sky inside the arched panoramic window
-    const skyGrad = ctx.createLinearGradient(0, winY, 0, winY + winH);
-    skyGrad.addColorStop(0, sky.top);
-    skyGrad.addColorStop(0.58, sky.mid);
-    skyGrad.addColorStop(1, sky.bottom);
-    ctx.fillStyle = skyGrad;
-    ctx.fillRect(winX, winY, winW, winH);
-
-    // Twinkling stars at dusk/night
-    if (sky.starOpacity > 0.05) {
-      for (let i = 0; i < 30; i += 1) {
-        const sx = winX + ((i * 73.7) % 1) * winW;
-        const sy = winY + ((i * 41.3) % 1) * winH * 0.65;
-        const twinkle = 0.4 + 0.6 * Math.sin(timeSec * 2.1 + i * 1.7);
-        ctx.fillStyle = `rgba(255, 250, 232, ${sky.starOpacity * twinkle})`;
-        ctx.beginPath();
-        ctx.arc(sx, sy, i % 4 === 0 ? 1.9 : 1.1, 0, Math.PI * 2);
-        ctx.fill();
+    // Subtle real-time atmospheric color grading over the 3D diorama (keeps daylight rooms warm & airy!)
+    if (room !== 'observatory') {
+      if (this.state.isSleeping) {
+        ctx.fillStyle = 'rgba(15, 22, 38, 0.54)';
+        ctx.fillRect(0, 0, w, h);
+        // Warm cozy bedside glow when sleeping
+        const lamp = ctx.createRadialGradient(w * 0.5, h * 0.68, 20, w * 0.5, h * 0.68, w * 0.7);
+        lamp.addColorStop(0, 'rgba(255, 214, 145, 0.22)');
+        lamp.addColorStop(1, 'rgba(15, 22, 38, 0)');
+        ctx.fillStyle = lamp;
+        ctx.fillRect(0, 0, w, h);
+      } else if (sky.phase === 'dusk') {
+        ctx.fillStyle = 'rgba(232, 145, 95, 0.13)';
+        ctx.fillRect(0, 0, w, h);
+      } else if (sky.phase === 'night') {
+        // Gentle evening calm tint (preserves 3D diorama clarity & warmth, never muddy dark!)
+        ctx.fillStyle = 'rgba(22, 34, 58, 0.24)';
+        ctx.fillRect(0, 0, w, h);
       }
     }
 
-    // Observatory aurora veil
-    if (room === 'observatory') {
-      const aurora = ctx.createLinearGradient(winX, winY + 30, winX + winW, winY + winH * 0.6);
-      aurora.addColorStop(0, 'rgba(84, 210, 168, 0)');
-      aurora.addColorStop(0.45, 'rgba(84, 210, 168, 0.28)');
-      aurora.addColorStop(0.8, 'rgba(88, 154, 240, 0.24)');
-      aurora.addColorStop(1, 'rgba(88, 154, 240, 0)');
-      ctx.fillStyle = aurora;
-      ctx.beginPath();
-      ctx.moveTo(winX, winY + winH * 0.36);
-      ctx.quadraticCurveTo(
-        winX + winW * 0.5,
-        winY + winH * (0.14 + Math.sin(timeSec * 0.6) * 0.04),
-        winX + winW,
-        winY + winH * 0.42
-      );
-      ctx.lineTo(winX + winW, winY + winH * 0.62);
-      ctx.quadraticCurveTo(winX + winW * 0.5, winY + winH * 0.36, winX, winY + winH * 0.54);
-      ctx.closePath();
-      ctx.fill();
-    }
-
-    // Sun or clean geometric crescent moon
-    const cx = winX + winW * 0.72;
-    const cy = winY + winH * 0.28;
-    const halo = ctx.createRadialGradient(cx, cy, 4, cx, cy, 46);
-    halo.addColorStop(0, sky.celestialColor);
-    halo.addColorStop(1, 'rgba(255, 255, 255, 0)');
-    ctx.fillStyle = halo;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 46, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = sky.celestialColor;
-    if (isNight) {
-      ctx.beginPath();
-      ctx.arc(cx, cy, 15, 0.28 * Math.PI, 1.72 * Math.PI, false);
-      ctx.quadraticCurveTo(
-        cx - 2,
-        cy,
-        cx + Math.cos(0.28 * Math.PI) * 15,
-        cy + Math.sin(0.28 * Math.PI) * 15
-      );
-      ctx.closePath();
-      ctx.fill();
-    } else {
-      ctx.beginPath();
-      ctx.arc(cx, cy, 16, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Soft layered minimalist hills outside window
-    ctx.fillStyle = isNight ? 'rgba(20, 30, 52, 0.72)' : 'rgba(116, 152, 134, 0.35)';
-    ctx.beginPath();
-    ctx.moveTo(winX, winY + winH);
-    ctx.quadraticCurveTo(
-      winX + winW * 0.32,
-      winY + winH * 0.68,
-      winX + winW * 0.68,
-      winY + winH * 0.84
-    );
-    ctx.quadraticCurveTo(winX + winW * 0.88, winY + winH * 0.9, winX + winW, winY + winH * 0.76);
-    ctx.lineTo(winX + winW, winY + winH);
-    ctx.closePath();
-    ctx.fill();
-
-    // Window weather (rain / snow / drifting petals inside window)
+    // Dynamic ambient atmosphere particles (sakura petals, rain, snow, warm dust motes)
     const weather = this.getEffectiveWeather();
+    ctx.save();
     for (const m of this.ambient) {
-      const mx = winX + m.x * winW;
-      const my = winY + m.y * winH;
+      const mx = m.x * w;
+      const my = m.y * h * 0.82;
       if (weather === 'rain') {
-        ctx.strokeStyle = 'rgba(218, 236, 255, 0.58)';
+        ctx.strokeStyle = 'rgba(225, 240, 255, 0.52)';
         ctx.lineWidth = 1.4;
         ctx.beginPath();
         ctx.moveTo(mx, my);
-        ctx.lineTo(mx - 3, my + 13);
+        ctx.lineTo(mx - 3, my + 14);
         ctx.stroke();
       } else if (weather === 'snow') {
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
         ctx.beginPath();
         ctx.arc(mx, my, m.size * 0.55, 0, Math.PI * 2);
         ctx.fill();
       } else if (room === 'sakura') {
-        ctx.fillStyle = 'rgba(250, 198, 214, 0.82)';
+        ctx.fillStyle = 'rgba(248, 186, 206, 0.8)';
         ctx.beginPath();
-        ctx.ellipse(mx, my, m.size * 1.1, m.size * 0.55, m.phase + timeSec, 0, Math.PI * 2);
+        ctx.ellipse(mx, my, m.size * 1.15, m.size * 0.55, m.phase + timeSec, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (weather === 'starfall') {
+        const a = 0.28 + 0.35 * Math.sin(timeSec * 2 + m.phase);
+        ctx.fillStyle = `rgba(255, 234, 158, ${a})`;
+        ctx.beginPath();
+        ctx.arc(mx, my, m.size * 0.6, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (weather === 'breeze') {
+        const a = 0.16 + 0.18 * Math.sin(timeSec * 1.6 + m.phase);
+        ctx.fillStyle = `rgba(255, 250, 232, ${a})`;
+        ctx.beginPath();
+        ctx.arc(mx, my, m.size * 0.65, 0, Math.PI * 2);
         ctx.fill();
       }
     }
-
-    // Architectural window mullions for Sakura / Terrarium
-    if (room === 'sakura') {
-      ctx.strokeStyle = isNight ? 'rgba(240, 224, 215, 0.2)' : 'rgba(130, 96, 86, 0.25)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(winX + winW * 0.5, winY);
-      ctx.lineTo(winX + winW * 0.5, winY + winH);
-      ctx.moveTo(winX, winY + winH * 0.62);
-      ctx.lineTo(winX + winW, winY + winH * 0.62);
-      ctx.stroke();
-    } else if (room === 'terrarium') {
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(winX + winW * 0.33, winY);
-      ctx.lineTo(winX + winW * 0.33, winY + winH);
-      ctx.moveTo(winX + winW * 0.67, winY);
-      ctx.lineTo(winX + winW * 0.67, winY + winH);
-      ctx.stroke();
-    }
-
     ctx.restore();
-
-    // Soft window arch reveal bevel
-    ctx.save();
-    ctx.strokeStyle =
-      room === 'observatory'
-        ? 'rgba(216, 178, 100, 0.42)'
-        : isNight
-          ? 'rgba(255, 255, 255, 0.1)'
-          : 'rgba(165, 146, 120, 0.28)';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(winX, winY + winH);
-    ctx.lineTo(winX, winY + archR * 0.78);
-    ctx.quadraticCurveTo(winX, winY, winX + archR, winY);
-    ctx.quadraticCurveTo(winX + winW, winY, winX + winW, winY + archR * 0.78);
-    ctx.lineTo(winX + winW, winY + winH);
-    ctx.stroke();
-    ctx.restore();
-
-    // 3. Minimalist warm floor plane
-    const floorColors: Record<RoomThemeId, [string, string]> = {
-      studio: isNight ? ['#2E2926', '#1E1B1A'] : ['#E5D2B8', '#D3B896'],
-      sakura: isNight ? ['#302B36', '#201C25'] : ['#EAE0CE', '#D9CBB2'],
-      observatory: ['#1F293D', '#131926'],
-      terrarium: isNight ? ['#22362C', '#16241D'] : ['#C4D8C2', '#A8C4A6'],
-    };
-    const [fTop, fBot] = floorColors[room];
-    const floorGrad = ctx.createLinearGradient(0, floorY, 0, h);
-    floorGrad.addColorStop(0, fTop);
-    floorGrad.addColorStop(1, fBot);
-    ctx.fillStyle = floorGrad;
-    ctx.fillRect(0, floorY, w, h - floorY);
-
-    // Clean architectural baseboard line
-    ctx.fillStyle = isNight ? 'rgba(255,255,255,0.06)' : 'rgba(255,252,246,0.55)';
-    ctx.fillRect(0, floorY - 3, w, 4);
-
-    // 4. Soft volumetric daylight / moonlight shaft onto the sanctuary floor
-    ctx.save();
-    const beamGrad = ctx.createLinearGradient(
-      winX + winW * 0.5,
-      winY + winH * 0.4,
-      w * 0.35,
-      h * 0.82
-    );
-    beamGrad.addColorStop(0, isNight ? 'rgba(220, 232, 255, 0.08)' : 'rgba(255, 248, 226, 0.24)');
-    beamGrad.addColorStop(1, 'rgba(255, 248, 226, 0)');
-    ctx.fillStyle = beamGrad;
-    ctx.beginPath();
-    ctx.moveTo(winX + 12, winY + winH);
-    ctx.lineTo(winX + winW - 12, winY + winH);
-    ctx.lineTo(w * 0.82, h * 0.86);
-    ctx.lineTo(w * 0.08, h * 0.86);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-
-    // 5. Minimalist round woven sanctuary rug right under companion
-    ctx.save();
-    ctx.fillStyle = isNight ? 'rgba(255, 248, 236, 0.06)' : 'rgba(255, 252, 245, 0.42)';
-    ctx.beginPath();
-    ctx.ellipse(w * 0.5, h * 0.725, Math.min(w * 0.36, 155), 26, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    // 6. Subtle room accent prop (minimal ceramic planter or warm sleep lamp)
-    if (this.state.isSleeping) {
-      const lx = w * 0.84;
-      const ly = floorY - 22;
-      const glow = ctx.createRadialGradient(lx, ly, 4, lx, ly, 90);
-      glow.addColorStop(0, 'rgba(255, 214, 134, 0.45)');
-      glow.addColorStop(1, 'rgba(255, 214, 134, 0)');
-      ctx.fillStyle = glow;
-      ctx.beginPath();
-      ctx.arc(lx, ly, 90, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = '#FFF0C6';
-      ctx.beginPath();
-      ctx.arc(lx, ly, 11, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#6B584A';
-      ctx.beginPath();
-      ctx.roundRect(lx - 7, ly + 8, 14, 14, 4);
-      ctx.fill();
-    } else if (room === 'studio' || room === 'terrarium') {
-      const px = w * 0.13;
-      const py = floorY;
-      ctx.fillStyle = '#D57554';
-      ctx.beginPath();
-      ctx.roundRect(px - 13, py - 24, 26, 26, [3, 3, 9, 9]);
-      ctx.fill();
-      ctx.fillStyle = isNight ? '#336A4C' : '#539B71';
-      ctx.beginPath();
-      ctx.ellipse(px - 7, py - 34, 10, 5.5, -0.55, 0, Math.PI * 2);
-      ctx.ellipse(px + 8, py - 36, 10, 5.5, 0.55, 0, Math.PI * 2);
-      ctx.ellipse(px, py - 42, 5.5, 11, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Floating sunlit dust motes / firefly bokeh across the room
-    if (weather === 'breeze' || weather === 'starfall') {
-      ctx.save();
-      for (let i = 0; i < 14; i += 1) {
-        const m = this.ambient[i];
-        if (!m) continue;
-        const alpha = 0.2 + 0.22 * Math.sin(timeSec * 1.8 + m.phase);
-        ctx.fillStyle =
-          weather === 'starfall'
-            ? `rgba(248, 224, 142, ${alpha + 0.18})`
-            : `rgba(255, 250, 232, ${alpha})`;
-        ctx.beginPath();
-        ctx.arc(m.x * w, m.y * h * 0.78, m.size * 0.75, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-    }
 
     return { isNight };
   }
 
   private drawMesses(ctx: CanvasRenderingContext2D, w: number, h: number): void {
-    const floorY = h * 0.725;
+    const floorY = h * 0.77;
     for (const mess of this.state.messes) {
       const x = w * mess.xRatio;
       ctx.save();
@@ -827,8 +647,7 @@ export class HabitatRenderer {
     ctx.arc(0, 0, b.radius, 0, Math.PI * 2);
     ctx.fill();
 
-    // Minimalist cream stripe
-    ctx.strokeStyle = 'rgba(255, 248, 236, 0.82)';
+    ctx.strokeStyle = 'rgba(255, 248, 236, 0.85)';
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.arc(0, 0, b.radius * 0.65, -0.4, Math.PI - 0.4);
@@ -869,10 +688,10 @@ export class HabitatRenderer {
     const bw = textW + 26;
     const bh = 30;
     const bx = Math.max(16, Math.min(w - bw - 16, petX - bw / 2));
-    const by = Math.max(76, petTopY - 32);
+    const by = Math.max(76, petTopY - 26);
 
-    ctx.fillStyle = 'rgba(255, 253, 249, 0.9)';
-    ctx.shadowColor = 'rgba(20, 24, 30, 0.14)';
+    ctx.fillStyle = 'rgba(255, 253, 249, 0.92)';
+    ctx.shadowColor = 'rgba(20, 24, 30, 0.16)';
     ctx.shadowBlur = 14;
     ctx.beginPath();
     ctx.roundRect(bx, by, bw, bh, 15);
@@ -944,18 +763,12 @@ export class HabitatRenderer {
     const { width, height } = this.resizeIfNeeded();
     const ctx = this.ctx;
 
-    const { isNight } = this.drawSanctuaryArchitecture(
-      ctx,
-      width,
-      height,
-      timeSec,
-      this.state.activeRoom
-    );
+    const { isNight } = this.drawDioramaRoom(ctx, width, height, timeSec, this.state.activeRoom);
     this.drawMesses(ctx, width, height);
 
     const petX = width * this.petXRatio;
-    const baselineY = height * 0.725;
-    const baseSize = Math.min(width * 0.58, height * 0.31);
+    const baselineY = height * 0.77;
+    const baseSize = Math.min(width * 0.56, height * 0.3);
     const mood = getMood(this.state);
 
     drawCompanionSprite(ctx, petX, baselineY, baseSize, {
@@ -971,7 +784,7 @@ export class HabitatRenderer {
       eatingPhase: this.eatingTimer > 0 ? 1 - this.eatingTimer / 1.3 : 0,
       facing: this.facing,
       isFocusing: this.isFocusing,
-      nightTint: isNight ? 0.6 : 0,
+      nightTint: isNight ? 0.35 : 0,
     });
 
     this.drawToyBall(ctx);
