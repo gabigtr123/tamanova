@@ -62,16 +62,45 @@ export function getLoadedSprite(species: SpeciesId): HTMLImageElement | null {
 function drawContactShadow(ctx: CanvasRenderingContext2D, size: number, bounceY: number): void {
   const heightFactor = Math.max(0.45, 1 - Math.abs(bounceY) / 140);
   ctx.save();
-  const rx = size * 0.34 * heightFactor;
-  const ry = size * 0.085 * heightFactor;
-  const grad = ctx.createRadialGradient(0, 0, rx * 0.1, 0, 0, rx);
-  grad.addColorStop(0, `rgba(22, 26, 34, ${0.32 * heightFactor})`);
-  grad.addColorStop(0.65, `rgba(22, 26, 34, ${0.14 * heightFactor})`);
-  grad.addColorStop(1, 'rgba(22, 26, 34, 0)');
-  ctx.fillStyle = grad;
+  ctx.globalCompositeOperation = 'multiply';
+
+  // Soft wide ambient bounce shadow on the woven rug
+  const wideRx = size * 0.38 * heightFactor;
+  const wideRy = size * 0.072 * heightFactor;
+  const wideGrad = ctx.createRadialGradient(
+    0,
+    -size * 0.025,
+    wideRx * 0.1,
+    0,
+    -size * 0.025,
+    wideRx
+  );
+  wideGrad.addColorStop(0, `rgba(54, 40, 30, ${0.22 * heightFactor})`);
+  wideGrad.addColorStop(0.7, `rgba(54, 40, 30, ${0.09 * heightFactor})`);
+  wideGrad.addColorStop(1, 'rgba(54, 40, 30, 0)');
+  ctx.fillStyle = wideGrad;
   ctx.beginPath();
-  ctx.ellipse(0, 2, rx, ry, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, -size * 0.025, wideRx, wideRy, 0, 0, Math.PI * 2);
   ctx.fill();
+
+  // Tight darker contact occlusion tucked right beneath the paws
+  const tightRx = size * 0.26 * heightFactor;
+  const tightRy = size * 0.042 * heightFactor;
+  const tightGrad = ctx.createRadialGradient(
+    0,
+    -size * 0.032,
+    tightRx * 0.08,
+    0,
+    -size * 0.032,
+    tightRx
+  );
+  tightGrad.addColorStop(0, `rgba(36, 26, 20, ${0.32 * heightFactor})`);
+  tightGrad.addColorStop(1, 'rgba(36, 26, 20, 0)');
+  ctx.fillStyle = tightGrad;
+  ctx.beginPath();
+  ctx.ellipse(0, -size * 0.032, tightRx, tightRy, 0, 0, Math.PI * 2);
+  ctx.fill();
+
   ctx.restore();
 }
 
@@ -248,8 +277,8 @@ export function drawCompanionSprite(
       ctx.filter = filters.join(' ');
     }
 
-    // Bottom of character art is aligned at y = 486/512 (~0.949) inside the 512x512 sprite
-    const drawY = -size * 0.949;
+    // Bottom of character art is aligned at y = 492/512 (~0.961) inside the 512x512 sprite
+    const drawY = -size * 0.961;
     ctx.drawImage(img, -size * 0.5, drawY, size, size);
     ctx.filter = 'none';
   } else {
