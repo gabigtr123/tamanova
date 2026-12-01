@@ -1,14 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import {
   advanceSimulation,
+  canClaimDailyGift,
+  claimDailyGift,
   cleanCompanion,
   createInitialState,
+  derivePersonalityTraits,
   feedCompanion,
   getEvolutionProgress,
   getMood,
   getThoughtPrompt,
   healCompanion,
   petCompanion,
+  recordBallPlay,
+  recordFocusCompletion,
   recordMiniGameResult,
   sanitizeName,
   selectOrBuyAccessory,
@@ -25,7 +30,7 @@ describe('TamaNova Simulation Engine', () => {
     expect(state.species).toBe('egg');
     expect(state.name).toBe('Mochi Fox Extr');
     expect(sanitizeName('   ')).toBe('Nova');
-    expect(getThoughtPrompt(state)).toBe('Tap to warm me!');
+    expect(getThoughtPrompt(state)).toBe('Tap to warm me');
   });
 
   it('hatches the Solar Egg after warm taps and grants first_hatch achievement', () => {
@@ -201,5 +206,34 @@ describe('TamaNova Simulation Engine', () => {
     baby.stage = 'teen';
     baby.xp = 90;
     expect(getEvolutionProgress(baby).nextLabel).toBe('Nova Evolution');
+  });
+
+  it('handles daily streak gifts, focus completion rewards, ball play, and personality traits', () => {
+    const day1 = new Date(2026, 5, 10, 14, 0).getTime();
+    const day2 = new Date(2026, 5, 11, 14, 0).getTime();
+    let state = createInitialState('Lumi', day1);
+    state = advanceSimulation(state, day1 + 40_000).state;
+
+    expect(canClaimDailyGift(state, day1 + 45_000)).toBe(true);
+    const gift1 = claimDailyGift(state, day1 + 45_000);
+    expect(gift1.feedback.ok).toBe(true);
+    expect(gift1.state.streak.current).toBe(1);
+    expect(canClaimDailyGift(gift1.state, day1 + 50_000)).toBe(false);
+
+    // Next day increments streak
+    const gift2 = claimDailyGift(gift1.state, day2);
+    expect(gift2.state.streak.current).toBe(2);
+    expect(gift2.state.streak.best).toBe(2);
+
+    // Focus completion unlocks Flow State achievement and Focused trait
+    const focused = recordFocusCompletion(gift2.state, 25, day2 + 10_000);
+    expect(focused.state.focus.totalSessions).toBe(1);
+    expect(focused.state.achievements).toContain('deep_focus');
+    expect(derivePersonalityTraits(focused.state)).toContain('Focused');
+
+    // Ball play rewards coins and happiness
+    const ball = recordBallPlay(focused.state, day2 + 20_000);
+    expect(ball.feedback.ok).toBe(true);
+    expect(ball.state.coins).toBe(focused.state.coins + 2);
   });
 });

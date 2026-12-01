@@ -7,415 +7,176 @@ export interface SpriteRenderOptions {
   accessory: AccessoryId;
   timeSec: number;
   eggWarmth: number;
-  lookX: number; // -1..1
-  lookY: number; // -1..1
+  tiltAngle: number;
   bounceY: number;
   squashX: number;
   squashY: number;
   eatingPhase: number; // 0..1
   facing: 1 | -1;
+  isFocusing?: boolean;
+  nightTint?: number; // 0..1
 }
 
-function drawShadow(ctx: CanvasRenderingContext2D, radius: number, bounceY: number): void {
-  const scale = Math.max(0.55, 1 - Math.abs(bounceY) / 110);
-  ctx.save();
-  ctx.fillStyle = 'rgba(26, 33, 43, 0.24)';
-  ctx.beginPath();
-  ctx.ellipse(0, radius * 0.14, radius * 0.78 * scale, radius * 0.2 * scale, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
+interface AnchorSpec {
+  headY: number; // fraction of size above baseline (0..1)
+  eyeY: number;
+  neckY: number;
+  scale: number;
 }
 
-function drawEgg(ctx: CanvasRenderingContext2D, r: number, timeSec: number, warmth: number): void {
-  const wobbleAmp = 0.04 + (warmth / 100) * 0.14;
-  const wobble = Math.sin(timeSec * (4 + warmth * 0.08)) * wobbleAmp;
+const ANCHORS: Record<SpeciesId, AnchorSpec> = {
+  egg: { headY: 0.84, eyeY: 0.5, neckY: 0.3, scale: 0.82 },
+  sproutling: { headY: 0.78, eyeY: 0.48, neckY: 0.28, scale: 0.88 },
+  spark: { headY: 0.72, eyeY: 0.52, neckY: 0.33, scale: 0.96 },
+  cloud: { headY: 0.78, eyeY: 0.52, neckY: 0.34, scale: 0.95 },
+  solis: { headY: 0.74, eyeY: 0.54, neckY: 0.36, scale: 1.04 },
+  volt: { headY: 0.74, eyeY: 0.55, neckY: 0.36, scale: 1.04 },
+  mochi: { headY: 0.82, eyeY: 0.54, neckY: 0.34, scale: 1.0 },
+  moss: { headY: 0.76, eyeY: 0.52, neckY: 0.34, scale: 1.02 },
+};
 
-  ctx.save();
-  ctx.rotate(wobble);
+const spriteCache = new Map<SpeciesId, HTMLImageElement>();
 
-  // Soft warm aura as warmth increases
-  if (warmth > 15) {
-    const glow = ctx.createRadialGradient(0, 0, r * 0.2, 0, 0, r * 1.45);
-    glow.addColorStop(0, `rgba(244, 196, 78, ${(warmth / 100) * 0.36})`);
-    glow.addColorStop(1, 'rgba(244, 196, 78, 0)');
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.arc(0, 0, r * 1.45, 0, Math.PI * 2);
-    ctx.fill();
+export function preloadAllSprites(): void {
+  if (typeof Image === 'undefined') return;
+  for (const species of Object.keys(SPECIES_CATALOG) as SpeciesId[]) {
+    if (spriteCache.has(species)) continue;
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = SPECIES_CATALOG[species].spritePath;
+    spriteCache.set(species, img);
   }
+}
 
-  // Egg silhouette
-  const grad = ctx.createRadialGradient(-r * 0.25, -r * 0.35, r * 0.1, 0, 0, r * 1.15);
-  grad.addColorStop(0, '#FFFDF9');
-  grad.addColorStop(0.6, '#F7E7D5');
-  grad.addColorStop(1, '#DEC1A4');
+export function getLoadedSprite(species: SpeciesId): HTMLImageElement | null {
+  if (!spriteCache.has(species)) {
+    preloadAllSprites();
+  }
+  const img = spriteCache.get(species);
+  if (img && img.complete && img.naturalWidth > 0) {
+    return img;
+  }
+  return null;
+}
 
+function drawContactShadow(ctx: CanvasRenderingContext2D, size: number, bounceY: number): void {
+  const heightFactor = Math.max(0.45, 1 - Math.abs(bounceY) / 140);
+  ctx.save();
+  const rx = size * 0.34 * heightFactor;
+  const ry = size * 0.085 * heightFactor;
+  const grad = ctx.createRadialGradient(0, 0, rx * 0.1, 0, 0, rx);
+  grad.addColorStop(0, `rgba(22, 26, 34, ${0.32 * heightFactor})`);
+  grad.addColorStop(0.65, `rgba(22, 26, 34, ${0.14 * heightFactor})`);
+  grad.addColorStop(1, 'rgba(22, 26, 34, 0)');
   ctx.fillStyle = grad;
   ctx.beginPath();
-  ctx.moveTo(0, -r * 1.05);
-  ctx.bezierCurveTo(r * 0.78, -r * 0.95, r * 0.92, r * 0.25, r * 0.65, r * 0.78);
-  ctx.bezierCurveTo(r * 0.35, r * 1.04, -r * 0.35, r * 1.04, -r * 0.65, r * 0.78);
-  ctx.bezierCurveTo(-r * 0.92, r * 0.25, -r * 0.78, -r * 0.95, 0, -r * 1.05);
-  ctx.closePath();
+  ctx.ellipse(0, 2, rx, ry, 0, 0, Math.PI * 2);
   ctx.fill();
-
-  // Terracotta geometric speckles
-  ctx.fillStyle = 'rgba(232, 106, 74, 0.72)';
-  ctx.beginPath();
-  ctx.ellipse(-r * 0.32, -r * 0.15, r * 0.15, r * 0.2, -0.3, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.ellipse(r * 0.28, r * 0.22, r * 0.18, r * 0.14, 0.4, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = 'rgba(242, 193, 78, 0.8)';
-  ctx.beginPath();
-  ctx.arc(r * 0.18, -r * 0.45, r * 0.1, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Crack lines when warmth >= 55
-  if (warmth >= 55) {
-    ctx.strokeStyle = '#6E4C3C';
-    ctx.lineWidth = Math.max(2, r * 0.055);
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.beginPath();
-    ctx.moveTo(-r * 0.28, -r * 0.05);
-    ctx.lineTo(-r * 0.08, r * 0.08);
-    ctx.lineTo(r * 0.08, -r * 0.06);
-    if (warmth >= 80) {
-      ctx.lineTo(r * 0.3, r * 0.06);
-    }
-    ctx.stroke();
-  }
-
-  // Ceramic specular highlight
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
-  ctx.beginPath();
-  ctx.ellipse(-r * 0.28, -r * 0.48, r * 0.14, r * 0.28, -0.45, 0, Math.PI * 2);
-  ctx.fill();
-
   ctx.restore();
 }
 
-function drawEyesAndMouth(
+function drawMinimalAccessory(
   ctx: CanvasRenderingContext2D,
-  r: number,
-  opts: SpriteRenderOptions
-): void {
-  const { mood, timeSec, lookX, lookY, eatingPhase } = opts;
-  const eyeY = -r * 0.08;
-  const eyeSep = r * 0.34;
-  const eyeR = r * 0.155;
-
-  // Periodic natural blink
-  const blinkCycle = timeSec % 4.2;
-  const isBlinking = blinkCycle > 4.04 && mood !== 'sleeping' && mood !== 'ecstatic';
-
-  // Rosy cheeks
-  ctx.fillStyle = mood === 'sick' ? 'rgba(130, 165, 210, 0.45)' : 'rgba(232, 106, 74, 0.38)';
-  ctx.beginPath();
-  ctx.ellipse(-eyeSep - r * 0.1, eyeY + r * 0.19, r * 0.13, r * 0.075, 0, 0, Math.PI * 2);
-  ctx.ellipse(eyeSep + r * 0.1, eyeY + r * 0.19, r * 0.13, r * 0.075, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Eyes
-  const drawSingleEye = (cx: number): void => {
-    if (mood === 'sleeping' || isBlinking) {
-      ctx.strokeStyle = '#242024';
-      ctx.lineWidth = Math.max(2.2, r * 0.065);
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.arc(cx, eyeY + r * 0.02, eyeR * 0.82, 0.15 * Math.PI, 0.85 * Math.PI);
-      ctx.stroke();
-      return;
-    }
-
-    if (mood === 'ecstatic') {
-      ctx.strokeStyle = '#242024';
-      ctx.lineWidth = Math.max(2.4, r * 0.07);
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.arc(cx, eyeY + r * 0.06, eyeR * 0.85, 1.15 * Math.PI, 1.85 * Math.PI);
-      ctx.stroke();
-      return;
-    }
-
-    if (mood === 'sick') {
-      ctx.strokeStyle = '#242024';
-      ctx.lineWidth = Math.max(2, r * 0.06);
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(cx - eyeR * 0.6, eyeY - eyeR * 0.5);
-      ctx.lineTo(cx + eyeR * 0.6, eyeY + eyeR * 0.5);
-      ctx.moveTo(cx + eyeR * 0.6, eyeY - eyeR * 0.5);
-      ctx.lineTo(cx - eyeR * 0.6, eyeY + eyeR * 0.5);
-      ctx.stroke();
-      return;
-    }
-
-    // Glossy modern dark clay eyes with cursor tracking
-    const px = cx + lookX * eyeR * 0.24;
-    const py = eyeY + lookY * eyeR * 0.2;
-
-    ctx.fillStyle = '#221E26';
-    ctx.beginPath();
-    ctx.arc(px, py, eyeR, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Primary specular dot
-    ctx.fillStyle = '#FFFFFF';
-    ctx.beginPath();
-    ctx.arc(px - eyeR * 0.3, py - eyeR * 0.32, eyeR * 0.34, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Secondary warm sparkle
-    ctx.fillStyle = 'rgba(255, 240, 210, 0.85)';
-    ctx.beginPath();
-    ctx.arc(px + eyeR * 0.28, py + eyeR * 0.28, eyeR * 0.16, 0, Math.PI * 2);
-    ctx.fill();
-  };
-
-  drawSingleEye(-eyeSep);
-  drawSingleEye(eyeSep);
-
-  // Mouth
-  const mouthY = eyeY + r * 0.24;
-  ctx.strokeStyle = '#3A2824';
-  ctx.lineWidth = Math.max(2, r * 0.055);
-  ctx.lineCap = 'round';
-
-  if (eatingPhase > 0) {
-    const openR = r * (0.08 + Math.abs(Math.sin(eatingPhase * Math.PI * 6)) * 0.11);
-    ctx.fillStyle = '#C94B4B';
-    ctx.beginPath();
-    ctx.ellipse(0, mouthY + r * 0.03, r * 0.11, openR, 0, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (mood === 'sleeping') {
-    ctx.fillStyle = 'rgba(201, 75, 75, 0.55)';
-    ctx.beginPath();
-    ctx.arc(0, mouthY + r * 0.03, r * 0.06, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (mood === 'hungry' || mood === 'dirty' || mood === 'sick') {
-    ctx.beginPath();
-    ctx.arc(0, mouthY + r * 0.11, r * 0.1, 1.2 * Math.PI, 1.8 * Math.PI);
-    ctx.stroke();
-  } else {
-    // Classic cute cat/fox "w" smile
-    ctx.beginPath();
-    ctx.arc(-r * 0.075, mouthY, r * 0.075, 0.1 * Math.PI, 0.9 * Math.PI);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(r * 0.075, mouthY, r * 0.075, 0.1 * Math.PI, 0.9 * Math.PI);
-    ctx.stroke();
-  }
-}
-
-function drawAccessory(
-  ctx: CanvasRenderingContext2D,
-  r: number,
+  size: number,
+  species: SpeciesId,
   accessory: AccessoryId,
   timeSec: number
 ): void {
-  if (accessory === 'none') return;
+  if (accessory === 'none' || species === 'egg') return;
+  const anchor = ANCHORS[species];
 
   ctx.save();
   if (accessory === 'crown') {
-    ctx.translate(0, -r * 0.94);
-    ctx.fillStyle = '#F2C14E';
-    ctx.strokeStyle = '#B88322';
+    const y = -size * (anchor.headY + 0.05);
+    const w = size * 0.145;
+    const h = size * 0.095;
+    ctx.translate(0, y);
+    const grad = ctx.createLinearGradient(0, -h, 0, h * 0.4);
+    grad.addColorStop(0, '#FCE390');
+    grad.addColorStop(1, '#D89B2D');
+    ctx.fillStyle = grad;
+    ctx.strokeStyle = 'rgba(130, 86, 16, 0.55)';
     ctx.lineWidth = 2;
+    ctx.lineJoin = 'round';
     ctx.beginPath();
-    ctx.moveTo(-r * 0.34, r * 0.12);
-    ctx.lineTo(-r * 0.4, -r * 0.24);
-    ctx.lineTo(-r * 0.14, -r * 0.04);
-    ctx.lineTo(0, -r * 0.32);
-    ctx.lineTo(r * 0.14, -r * 0.04);
-    ctx.lineTo(r * 0.4, -r * 0.24);
-    ctx.lineTo(r * 0.34, r * 0.12);
+    ctx.moveTo(-w, h * 0.3);
+    ctx.lineTo(-w * 1.12, -h * 0.65);
+    ctx.lineTo(-w * 0.4, -h * 0.12);
+    ctx.lineTo(0, -h);
+    ctx.lineTo(w * 0.4, -h * 0.12);
+    ctx.lineTo(w * 1.12, -h * 0.65);
+    ctx.lineTo(w, h * 0.3);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
   } else if (accessory === 'halo') {
-    const floatY = Math.sin(timeSec * 3.5) * r * 0.05;
-    ctx.translate(0, -r * 1.18 + floatY);
-    ctx.strokeStyle = '#F7D265';
-    ctx.lineWidth = Math.max(3.5, r * 0.09);
-    ctx.shadowColor = 'rgba(247, 210, 101, 0.65)';
-    ctx.shadowBlur = 10;
+    const floatY = Math.sin(timeSec * 3.2) * size * 0.018;
+    ctx.translate(0, -size * (anchor.headY + 0.14) + floatY);
+    ctx.strokeStyle = '#F9DA78';
+    ctx.lineWidth = Math.max(4, size * 0.026);
+    ctx.shadowColor = 'rgba(249, 218, 120, 0.72)';
+    ctx.shadowBlur = 14;
     ctx.beginPath();
-    ctx.ellipse(0, 0, r * 0.46, r * 0.13, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, size * 0.18, size * 0.048, 0, 0, Math.PI * 2);
     ctx.stroke();
   } else if (accessory === 'headphones') {
-    ctx.strokeStyle = '#2B313B';
-    ctx.lineWidth = Math.max(4, r * 0.11);
+    const y = -size * (anchor.eyeY + 0.02);
+    const r = size * 0.215;
+    ctx.strokeStyle = '#2B3038';
+    ctx.lineWidth = Math.max(4, size * 0.026);
+    ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.arc(0, -r * 0.08, r * 0.96, 1.06 * Math.PI, 1.94 * Math.PI);
+    ctx.arc(0, y, r, 1.08 * Math.PI, 1.92 * Math.PI);
     ctx.stroke();
 
     ctx.fillStyle = '#E86A4A';
     ctx.beginPath();
-    ctx.roundRect(-r * 1.08, -r * 0.28, r * 0.24, r * 0.48, r * 0.1);
-    ctx.roundRect(r * 0.84, -r * 0.28, r * 0.24, r * 0.48, r * 0.1);
+    ctx.roundRect(-r - size * 0.036, y - size * 0.065, size * 0.068, size * 0.135, size * 0.032);
+    ctx.roundRect(r - size * 0.032, y - size * 0.065, size * 0.068, size * 0.135, size * 0.032);
     ctx.fill();
   } else if (accessory === 'shades') {
-    const y = -r * 0.12;
-    ctx.fillStyle = '#232026';
-    ctx.strokeStyle = '#232026';
-    ctx.lineWidth = Math.max(2.5, r * 0.06);
+    const y = -size * anchor.eyeY;
+    const lw = size * 0.16;
+    const lh = size * 0.105;
+    ctx.fillStyle = 'rgba(28, 25, 30, 0.92)';
+    ctx.strokeStyle = '#E5B24C';
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.roundRect(-r * 0.62, y - r * 0.16, r * 0.5, r * 0.32, r * 0.09);
-    ctx.roundRect(r * 0.12, y - r * 0.16, r * 0.5, r * 0.32, r * 0.09);
+    ctx.roundRect(-lw - size * 0.03, y - lh * 0.5, lw, lh, size * 0.03);
+    ctx.roundRect(size * 0.03, y - lh * 0.5, lw, lh, size * 0.03);
     ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(-r * 0.12, y - r * 0.02);
-    ctx.lineTo(r * 0.12, y - r * 0.02);
     ctx.stroke();
 
-    // Amber lens reflection
-    ctx.fillStyle = 'rgba(244, 196, 78, 0.45)';
     ctx.beginPath();
-    ctx.roundRect(-r * 0.56, y - r * 0.11, r * 0.38, r * 0.22, r * 0.06);
-    ctx.roundRect(r * 0.18, y - r * 0.11, r * 0.38, r * 0.22, r * 0.06);
-    ctx.fill();
+    ctx.moveTo(-size * 0.03, y - lh * 0.05);
+    ctx.lineTo(size * 0.03, y - lh * 0.05);
+    ctx.stroke();
   } else if (accessory === 'scarf') {
+    const y = -size * anchor.neckY;
     ctx.fillStyle = '#D95D3E';
     ctx.beginPath();
-    ctx.roundRect(-r * 0.66, r * 0.42, r * 1.32, r * 0.26, r * 0.13);
+    ctx.roundRect(-size * 0.19, y, size * 0.38, size * 0.085, size * 0.04);
     ctx.fill();
-    // Hanging scarf tail
     ctx.fillStyle = '#BF4A2E';
     ctx.beginPath();
-    ctx.roundRect(r * 0.26, r * 0.56, r * 0.24, r * 0.42, r * 0.08);
+    ctx.roundRect(size * 0.06, y + size * 0.04, size * 0.085, size * 0.15, size * 0.025);
     ctx.fill();
-    // Cream stripe
     ctx.fillStyle = '#FFF3DF';
-    ctx.fillRect(r * 0.26, r * 0.8, r * 0.24, r * 0.06);
+    ctx.fillRect(size * 0.06, y + size * 0.135, size * 0.085, size * 0.02);
   }
   ctx.restore();
 }
 
-function drawCreatureBody(
+function drawFallbackClaySilhouette(
   ctx: CanvasRenderingContext2D,
-  r: number,
-  opts: SpriteRenderOptions
+  size: number,
+  species: SpeciesId
 ): void {
-  const meta = SPECIES_CATALOG[opts.species];
-  const wag = Math.sin(opts.timeSec * 4.5) * 0.12;
-
-  // Tail (for fox/lynx/spark)
-  if (opts.species === 'solis' || opts.species === 'volt' || opts.species === 'spark') {
-    ctx.save();
-    ctx.translate(r * 0.72, r * 0.42);
-    ctx.rotate(0.45 + wag);
-    ctx.fillStyle = meta.primaryColor;
-    ctx.beginPath();
-    ctx.ellipse(r * 0.28, -r * 0.1, r * 0.44, r * 0.25, -0.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = meta.secondaryColor;
-    ctx.beginPath();
-    ctx.ellipse(r * 0.48, -r * 0.22, r * 0.2, r * 0.14, -0.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
-
-  // Ears or sprout on top
-  if (opts.species === 'sproutling' || opts.species === 'moss') {
-    // Glowing golden/botanical leaf sprout
-    const sway = Math.sin(opts.timeSec * 3.2) * 0.14;
-    ctx.save();
-    ctx.translate(0, -r * 0.82);
-    ctx.rotate(sway);
-    ctx.strokeStyle = '#C99738';
-    ctx.lineWidth = Math.max(3, r * 0.08);
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(0, r * 0.06);
-    ctx.quadraticCurveTo(0, -r * 0.22, -r * 0.04, -r * 0.34);
-    ctx.stroke();
-
-    ctx.fillStyle = meta.accentColor;
-    ctx.beginPath();
-    ctx.ellipse(-r * 0.2, -r * 0.36, r * 0.24, r * 0.13, -0.45, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(r * 0.18, -r * 0.26, r * 0.18, r * 0.1, 0.55, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
-
-  if (
-    opts.species === 'spark' ||
-    opts.species === 'solis' ||
-    opts.species === 'volt' ||
-    opts.species === 'moss'
-  ) {
-    // Pointed clay fox/lynx ears
-    const earH = opts.species === 'volt' ? r * 0.82 : r * 0.72;
-    const drawEar = (sign: -1 | 1): void => {
-      ctx.save();
-      ctx.translate(sign * r * 0.56, -r * 0.68);
-      ctx.rotate(sign * (0.32 + wag * 0.35));
-      ctx.fillStyle = meta.primaryColor;
-      ctx.beginPath();
-      ctx.moveTo(-r * 0.3, r * 0.24);
-      ctx.quadraticCurveTo(0, -earH, r * 0.3, r * 0.24);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.fillStyle = meta.secondaryColor;
-      ctx.beginPath();
-      ctx.moveTo(-r * 0.16, r * 0.16);
-      ctx.quadraticCurveTo(0, -earH * 0.68, r * 0.16, r * 0.16);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-    };
-    drawEar(-1);
-    drawEar(1);
-  } else if (opts.species === 'cloud' || opts.species === 'mochi') {
-    // Round cozy bear ears
-    const drawBearEar = (sign: -1 | 1): void => {
-      ctx.fillStyle = meta.primaryColor;
-      ctx.beginPath();
-      ctx.arc(sign * r * 0.64, -r * 0.68, r * 0.3, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = meta.secondaryColor;
-      ctx.beginPath();
-      ctx.arc(sign * r * 0.64, -r * 0.68, r * 0.16, 0, Math.PI * 2);
-      ctx.fill();
-    };
-    drawBearEar(-1);
-    drawBearEar(1);
-  }
-
-  // Main tactile clay body
-  const bodyGrad = ctx.createRadialGradient(-r * 0.28, -r * 0.42, r * 0.08, 0, 0, r * 1.15);
-  bodyGrad.addColorStop(0, '#FFF6EC');
-  bodyGrad.addColorStop(0.28, meta.primaryColor);
-  bodyGrad.addColorStop(1, meta.primaryColor);
-
-  ctx.fillStyle = bodyGrad;
-  ctx.beginPath();
-  ctx.ellipse(0, r * 0.04, r * 0.94, r * 0.86, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Warm cream face/belly mask
-  ctx.fillStyle = meta.secondaryColor;
-  ctx.beginPath();
-  ctx.ellipse(0, r * 0.22, r * 0.68, r * 0.56, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Cute tiny paws
+  const meta = SPECIES_CATALOG[species];
+  const r = size * 0.34;
   ctx.fillStyle = meta.primaryColor;
   ctx.beginPath();
-  ctx.ellipse(-r * 0.36, r * 0.78, r * 0.2, r * 0.13, 0, 0, Math.PI * 2);
-  ctx.ellipse(r * 0.36, r * 0.78, r * 0.2, r * 0.13, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Soft overhead clay rim highlight
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
-  ctx.beginPath();
-  ctx.ellipse(-r * 0.26, -r * 0.54, r * 0.24, r * 0.12, -0.35, 0, Math.PI * 2);
+  ctx.ellipse(0, -r, r, r * 0.92, 0, 0, Math.PI * 2);
   ctx.fill();
 }
 
@@ -423,26 +184,89 @@ export function drawCompanionSprite(
   ctx: CanvasRenderingContext2D,
   centerX: number,
   baselineY: number,
-  radius: number,
+  baseSize: number,
   opts: SpriteRenderOptions
 ): void {
-  const breathe = Math.sin(opts.timeSec * (opts.mood === 'sleeping' ? 1.8 : 3.2)) * 0.032;
-  const sx = opts.squashX * (1 + breathe);
-  const sy = opts.squashY * (1 - breathe);
+  const anchor = ANCHORS[opts.species];
+  const size = baseSize * anchor.scale;
+
+  const breatheFreq = opts.mood === 'sleeping' ? 1.5 : opts.isFocusing ? 2.0 : 2.9;
+  const breathe = Math.sin(opts.timeSec * breatheFreq) * 0.026;
+  const eatBob =
+    opts.eatingPhase > 0 ? Math.abs(Math.sin(opts.eatingPhase * Math.PI * 6)) * 0.06 : 0;
+
+  const sx = opts.squashX * (1 + breathe + eatBob * 0.4);
+  const sy = opts.squashY * (1 - breathe - eatBob * 0.5);
+
+  const eggWobble =
+    opts.species === 'egg'
+      ? Math.sin(opts.timeSec * (3.6 + opts.eggWarmth * 0.07)) *
+        (0.03 + (opts.eggWarmth / 100) * 0.1)
+      : 0;
 
   ctx.save();
   ctx.translate(centerX, baselineY);
-  drawShadow(ctx, radius, opts.bounceY);
+  drawContactShadow(ctx, size, opts.bounceY);
 
-  ctx.translate(0, -radius * 0.82 - opts.bounceY);
+  // Subtle focus or egg-warmth studio aura behind companion
+  if (opts.isFocusing || (opts.species === 'egg' && opts.eggWarmth > 15)) {
+    const auraColor = opts.isFocusing
+      ? 'rgba(244, 196, 78, 0.22)'
+      : `rgba(244, 196, 78, ${(opts.eggWarmth / 100) * 0.34})`;
+    const aura = ctx.createRadialGradient(
+      0,
+      -size * 0.45,
+      size * 0.08,
+      0,
+      -size * 0.45,
+      size * 0.62
+    );
+    aura.addColorStop(0, auraColor);
+    aura.addColorStop(1, 'rgba(244, 196, 78, 0)');
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(0, -size * 0.45, size * 0.62, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.translate(0, -opts.bounceY);
+  ctx.rotate(opts.tiltAngle + eggWobble);
   ctx.scale(sx * opts.facing, sy);
 
-  if (opts.species === 'egg') {
-    drawEgg(ctx, radius, opts.timeSec, opts.eggWarmth);
+  const img = getLoadedSprite(opts.species);
+  if (img) {
+    // Apply subtle atmospheric filter for sleep/sick/night cohesion
+    const filters: string[] = [];
+    if (opts.mood === 'sleeping') {
+      filters.push('brightness(0.84) saturate(0.9)');
+    } else if (opts.mood === 'sick') {
+      filters.push('saturate(0.75) hue-rotate(-10deg)');
+    } else if ((opts.nightTint ?? 0) > 0.4) {
+      filters.push('brightness(0.92)');
+    }
+    if (filters.length > 0) {
+      ctx.filter = filters.join(' ');
+    }
+
+    // Bottom of character art is aligned at y = 486/512 (~0.949) inside the 512x512 sprite
+    const drawY = -size * 0.949;
+    ctx.drawImage(img, -size * 0.5, drawY, size, size);
+    ctx.filter = 'none';
   } else {
-    drawCreatureBody(ctx, radius, opts);
-    drawEyesAndMouth(ctx, radius, opts);
-    drawAccessory(ctx, radius, opts.accessory, opts.timeSec);
+    drawFallbackClaySilhouette(ctx, size, opts.species);
+  }
+
+  // Equip headphones automatically during Cozy Focus Mode (unless wearing crown/halo)
+  const effectiveAccessory: AccessoryId =
+    opts.isFocusing && opts.accessory === 'none' ? 'headphones' : opts.accessory;
+  drawMinimalAccessory(ctx, size, opts.species, effectiveAccessory, opts.timeSec);
+
+  // Subtle sleeping peaceful indicator glow
+  if (opts.mood === 'sleeping') {
+    ctx.fillStyle = 'rgba(255, 240, 200, 0.14)';
+    ctx.beginPath();
+    ctx.arc(0, -size * 0.45, size * 0.42, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   ctx.restore();

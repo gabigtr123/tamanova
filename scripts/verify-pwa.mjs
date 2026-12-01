@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 const distDir = join(process.cwd(), 'dist');
@@ -55,7 +55,6 @@ for (const icon of manifest.icons) {
     fail(`Manifest icon not found in dist: ${icon.src}`);
   }
   const buf = readFileSync(full);
-  // Check PNG signature
   if (buf[0] !== 0x89 || buf[1] !== 0x50 || buf[2] !== 0x4e || buf[3] !== 0x47) {
     fail(`Icon ${icon.src} is not a valid PNG file`);
   }
@@ -68,6 +67,23 @@ if (!hasMaskable) {
   fail('manifest.webmanifest must include a maskable icon for Android adaptive launchers');
 }
 
+// Verify all 8 studio 3D clay WebP sprites exist, stay under size budget, and are precached
+const requiredSprites = ['egg', 'sproutling', 'spark', 'cloud', 'solis', 'volt', 'mochi', 'moss'];
+for (const id of requiredSprites) {
+  const rel = `sprites/${id}.webp`;
+  const full = join(distDir, rel);
+  if (!existsSync(full)) {
+    fail(`Missing 3D companion sprite: dist/${rel}`);
+  }
+  const sizeKb = statSync(full).size / 1024;
+  if (sizeKb > 80) {
+    fail(`Sprite ${rel} exceeds 80 KB budget (${sizeKb.toFixed(1)} KB)`);
+  }
+  if (!sw.includes(`./${rel}`)) {
+    fail(`Sprite ./${rel} is not included in Service Worker PRECACHE_URLS`);
+  }
+}
+
 console.log(
-  '✓ PWA Verification passed: HTML metadata, Service Worker, Manifest, and PNG icons verified.'
+  '✓ PWA Verification passed: HTML metadata, Service Worker, Manifest, PNG icons, and all 8 WebP 3D sprites verified.'
 );

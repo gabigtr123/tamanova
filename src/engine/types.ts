@@ -14,7 +14,20 @@ export type ShellThemeId = 'ceramic' | 'matcha' | 'slate' | 'clay';
 
 export type WeatherMode = 'auto' | 'clear' | 'breeze' | 'rain' | 'starfall';
 
+export type AmbientSoundId = 'off' | 'rain' | 'hearth' | 'crickets';
+
+export type WeatherCondition = 'clear' | 'cloudy' | 'rain' | 'snow' | 'storm';
+
+export type PersonalityTrait = 'Playful' | 'Zen' | 'Foodie' | 'Night Owl' | 'Spotless' | 'Focused';
+
 export type FoodId = 'berry' | 'ramen' | 'cake' | 'matcha';
+
+export interface LiveWeatherInfo {
+  condition: WeatherCondition;
+  tempC: number;
+  label: string;
+  updatedAt: number;
+}
 
 export interface CompanionVitals {
   hunger: number; // 0..100
@@ -41,7 +54,7 @@ export interface JournalEntry {
   id: string;
   timestamp: number;
   message: string;
-  category: 'milestone' | 'care' | 'game' | 'away';
+  category: 'milestone' | 'care' | 'game' | 'away' | 'focus';
 }
 
 export interface GameRecords {
@@ -50,11 +63,24 @@ export interface GameRecords {
   totalGamesPlayed: number;
 }
 
+export interface FocusRecords {
+  totalSessions: number;
+  totalMinutes: number;
+}
+
+export interface DailyStreak {
+  current: number;
+  best: number;
+  lastClaimDate: string | null; // YYYY-MM-DD local
+}
+
 export interface AppSettings {
   soundEnabled: boolean;
   hapticsEnabled: boolean;
   shellTheme: ShellThemeId;
   weatherMode: WeatherMode;
+  liveWeatherEnabled: boolean;
+  ambientSound: AmbientSoundId;
 }
 
 export interface CompanionState {
@@ -83,6 +109,9 @@ export interface CompanionState {
   unlockedAccessories: AccessoryId[];
   achievements: string[];
   records: GameRecords;
+  focus: FocusRecords;
+  streak: DailyStreak;
+  liveWeather: LiveWeatherInfo | null;
   journal: JournalEntry[];
   settings: AppSettings;
 }
@@ -98,6 +127,7 @@ export interface ActionFeedback {
 export interface FoodItem {
   id: FoodId;
   name: string;
+  emoji: string;
   cost: number;
   hunger: number;
   happiness: number;
@@ -137,4 +167,5 @@ export interface SpeciesMeta {
   primaryColor: string;
   secondaryColor: string;
   accentColor: string;
+  spritePath: string;
 }

@@ -1,4 +1,5 @@
 import { ACCESSORIES, ACHIEVEMENTS, FOODS, ROOM_THEMES, SPECIES_CATALOG } from './catalog';
+import { calculateFocusRewards } from './focus';
 import { formatDuration } from './time';
 import type {
   AccessoryId,
@@ -7,14 +8,15 @@ import type {
   FoodId,
   JournalEntry,
   MoodState,
+  PersonalityTrait,
   RoomThemeId,
   SpeciesId,
 } from './types';
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 const MAX_JOURNAL_ENTRIES = 40;
 const MAX_MESSES = 3;
-const MAX_OFFLINE_SIM_MS = 1000 * 60 * 60 * 24; // Cap offline catch-up at 24h so pet stays recoverable
+const MAX_OFFLINE_SIM_MS = 1000 * 60 * 60 * 24;
 
 export function clamp(value: number, min = 0, max = 100): number {
   return Math.max(min, Math.min(max, value));
@@ -22,6 +24,14 @@ export function clamp(value: number, min = 0, max = 100): number {
 
 function makeId(prefix: string, nowMs: number): string {
   return `${prefix}-${nowMs}-${Math.floor(Math.random() * 100000)}`;
+}
+
+export function getLocalDateKey(nowMs: number): string {
+  const d = new Date(nowMs);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
 }
 
 export function createInitialState(name = 'Nova', nowMs = Date.now()): CompanionState {
@@ -37,7 +47,7 @@ export function createInitialState(name = 'Nova', nowMs = Date.now()): Companion
     eggWarmth: 0,
     xp: 0,
     level: 1,
-    coins: 25,
+    coins: 30,
     vitals: {
       hunger: 82,
       happiness: 86,
@@ -67,11 +77,21 @@ export function createInitialState(name = 'Nova', nowMs = Date.now()): Companion
       memoryPulseBest: 0,
       totalGamesPlayed: 0,
     },
+    focus: {
+      totalSessions: 0,
+      totalMinutes: 0,
+    },
+    streak: {
+      current: 0,
+      best: 0,
+      lastClaimDate: null,
+    },
+    liveWeather: null,
     journal: [
       {
         id: makeId('init', nowMs),
         timestamp: nowMs,
-        message: `A warm Solar Egg arrived! Tap the egg to help ${cleanName} hatch.`,
+        message: `A warm Solar Egg arrived in your sanctuary. Tap it to help ${cleanName} hatch.`,
         category: 'milestone',
       },
     ],
@@ -80,6 +100,8 @@ export function createInitialState(name = 'Nova', nowMs = Date.now()): Companion
       hapticsEnabled: true,
       shellTheme: 'ceramic',
       weatherMode: 'auto',
+      liveWeatherEnabled: false,
+      ambientSound: 'off',
     },
   };
 }
@@ -99,6 +121,78 @@ function pushJournal(
     { id: makeId('log', nowMs), timestamp: nowMs, message, category },
     ...state.journal,
   ].slice(0, MAX_JOURNAL_ENTRIES);
+}
+
+export function derivePersonalityTraits(state: CompanionState): PersonalityTrait[] {
+  const scored: Array<{ trait: PersonalityTrait; score: number }> = [
+    { trait: 'Playful', score: state.careStyle.playScore + state.records.totalGamesPlayed * 8 },
+    { trait: 'Foodie', score: state.careStyle.treatScore + state.totalFeeds * 4 },
+    { trait: 'Spotless', score: state.careStyle.cleanScore + state.totalCleans * 6 },
+    { trait: 'Zen', score: state.careStyle.restScore + state.totalPets * 2 },
+    { trait: 'Focused', score: state.focus.totalSessions * 24 + state.focus.totalMinutes },
+  ];
+
+  const hour = new Date(state.lastUpdatedAt).getHours();
+  if (hour >= 22 || hour < 5) {
+    scored.push({ trait: 'Night Owl', score: 26 });
+  }
+
+  const active = scored
+    .filter((entry) => entry.score >= 12)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 2)
+    .map((entry) => entry.trait);
+
+  return active.length > 0 ? active : ['Zen'];
+}
+
+export function canClaimDailyGift(state: CompanionState, nowMs = Date.now()): boolean {
+  return state.streak.lastClaimDate !== getLocalDateKey(nowMs);
+}
+
+export function claimDailyGift(
+  prevState: CompanionState,
+  nowMs = Date.now()
+): { state: CompanionState; rewardCoins: number; feedback: ActionFeedback } {
+  const today = getLocalDateKey(nowMs);
+  if (prevState.streak.lastClaimDate === today) {
+    return {
+      state: prevState,
+      rewardCoins: 0,
+      feedback: { ok: false, message: 'Daily gift already claimed today!' },
+    };
+  }
+
+  const yesterday = getLocalDateKey(nowMs - 86_400_000);
+  const nextStreak =
+    prevState.streak.lastClaimDate === yesterday ? prevState.streak.current + 1 : 1;
+  const rewardCoins = Math.min(60, 15 + nextStreak * 5);
+
+  const state: CompanionState = structuredClone(prevState);
+  state.lastUpdatedAt = nowMs;
+  state.coins += rewardCoins;
+  state.vitals.happiness = clamp(state.vitals.happiness + 10);
+  state.streak = {
+    current: nextStreak,
+    best: Math.max(prevState.streak.best, nextStreak),
+    lastClaimDate: today,
+  };
+  pushJournal(
+    state,
+    `Claimed Day ${nextStreak} Daily Gift (+${rewardCoins} Nova Coins)!`,
+    'milestone',
+    nowMs
+  );
+
+  return {
+    state,
+    rewardCoins,
+    feedback: {
+      ok: true,
+      message: `Day ${nextStreak} Streak! +${rewardCoins} Nova Coins`,
+      animation: 'pet',
+    },
+  };
 }
 
 export function getMood(state: CompanionState): MoodState {
@@ -123,14 +217,14 @@ export function getMood(state: CompanionState): MoodState {
 
 export function getThoughtPrompt(state: CompanionState): string | null {
   if (state.stage === 'egg') {
-    return state.eggWarmth >= 60 ? 'Almost hatching!' : 'Tap to warm me!';
+    return state.eggWarmth >= 60 ? 'Almost hatching!' : 'Tap to warm me';
   }
   if (state.isSleeping) return 'Zzz... dreaming';
   if (state.isSick) return 'Feeling dizzy...';
-  if (state.messes.length > 0) return 'Tidy up please!';
-  if (state.vitals.hunger < 35) return 'Tummy rumbling!';
+  if (state.messes.length > 0) return 'Tidy up please';
+  if (state.vitals.hunger < 35) return 'Hungry!';
   if (state.vitals.energy < 28) return 'Need a nap...';
-  if (state.vitals.hygiene < 40) return 'Bath time?';
+  if (state.vitals.hygiene < 40) return 'Bubble bath?';
   if (state.vitals.happiness < 45) return 'Play with me?';
   return null;
 }
@@ -192,7 +286,6 @@ function chooseAdultSpecies(state: CompanionState): SpeciesId {
   const { playScore, restScore, cleanScore, treatScore } = state.careStyle;
   const comfort = restScore + treatScore;
 
-  // Radiant Solis if balanced high health & all-around care
   const maxStat = Math.max(playScore, comfort, cleanScore);
   const minStat = Math.min(playScore, comfort, cleanScore);
   if (state.vitals.health >= 85 && maxStat - minStat <= 25 && maxStat >= 20) {
@@ -229,6 +322,7 @@ function checkAchievements(state: CompanionState, nowMs: number): string[] {
   grant('first_feed', state.totalFeeds >= 1);
   grant('gentle_touch', state.totalPets >= 10);
   grant('spotless_home', state.totalCleans >= 5);
+  grant('deep_focus', state.focus.totalSessions >= 1);
   grant('teen_evolution', state.stage === 'teen' || state.stage === 'adult');
   grant('adult_evolution', state.stage === 'adult');
   grant('star_catcher', state.records.starCatchBest >= 12);
@@ -277,10 +371,6 @@ function checkEvolution(state: CompanionState, nowMs: number): SpeciesId | undef
   return undefined;
 }
 
-/**
- * Advances simulation from `state.lastUpdatedAt` to `nowMs`.
- * Handles both 1-second real-time ticks and multi-hour offline catch-up gracefully.
- */
 export function advanceSimulation(
   prevState: CompanionState,
   nowMs: number
@@ -300,7 +390,6 @@ export function advanceSimulation(
   let awaySummary: string | undefined;
 
   if (state.stage === 'egg') {
-    // Passive warmth so egg hatches naturally in ~25 seconds even without tapping
     state.eggWarmth = clamp(state.eggWarmth + elapsedMin * 240, 0, 100);
     if (state.eggWarmth >= 100) {
       hatchEggInPlace(state, nowMs);
@@ -310,8 +399,6 @@ export function advanceSimulation(
   }
 
   const sleepFactor = state.isSleeping ? 0.35 : 1;
-
-  // Balanced modern decay rates (hourly: ~14 hunger, ~10 happiness, ~11 energy, ~8 hygiene)
   const hungerDrop = elapsedMin * 0.24 * sleepFactor;
   const hygieneDrop = elapsedMin * (0.14 + state.messes.length * 0.06) * sleepFactor;
   const happinessDrop =
@@ -322,7 +409,6 @@ export function advanceSimulation(
   state.vitals.happiness = clamp(state.vitals.happiness - happinessDrop, 5, 100);
 
   if (state.isSleeping) {
-    // Sleeping restores energy steadily
     state.vitals.energy = clamp(state.vitals.energy + elapsedMin * 0.9, 5, 100);
     state.careStyle.restScore += elapsedMin * 0.4;
     if (state.vitals.energy >= 99 && elapsedMin >= 5) {
@@ -333,7 +419,6 @@ export function advanceSimulation(
     state.vitals.energy = clamp(state.vitals.energy - elapsedMin * 0.19, 5, 100);
   }
 
-  // Spawn floor messes gradually when awake (~1 every 45 min)
   if (!state.isSleeping && state.messes.length < MAX_MESSES && elapsedMin > 0) {
     const expectedMesses = Math.floor(elapsedMin / 45);
     const fractionalChance = (elapsedMin % 45) / 45;
@@ -352,20 +437,18 @@ export function advanceSimulation(
     }
   }
 
-  // Health reacts to sustained neglect (safe floor of 20 so companion never permanently dies)
   const neglected =
     state.vitals.hunger < 22 || state.vitals.hygiene < 22 || state.messes.length >= 3;
   if (neglected) {
     state.vitals.health = clamp(state.vitals.health - elapsedMin * 0.22, 20, 100);
     if (state.vitals.health < 55 && !state.isSick) {
       state.isSick = true;
-      pushJournal(state, `${state.name} caught a mild chill. Give medicine!`, 'care', nowMs);
+      pushJournal(state, `${state.name} caught a mild chill. Give tonic!`, 'care', nowMs);
     }
   } else if (!state.isSick && state.vitals.hunger > 55 && state.vitals.hygiene > 55) {
     state.vitals.health = clamp(state.vitals.health + elapsedMin * 0.12, 20, 100);
   }
 
-  // Generate a warm welcome-back journal summary if user was away >= 10 minutes
   if (rawElapsed >= 1000 * 60 * 10) {
     const dur = formatDuration(rawElapsed);
     awaySummary = state.isSleeping
@@ -390,7 +473,7 @@ function hatchEggInPlace(state: CompanionState, nowMs: number): void {
   state.coins += 15;
   pushJournal(
     state,
-    `${state.name} hatched into a Sproutling! Welcome to the world.`,
+    `${state.name} hatched into a Sproutling! Welcome to the sanctuary.`,
     'milestone',
     nowMs
   );
@@ -476,6 +559,39 @@ export function petCompanion(
       message: evolvedTo
         ? `${state.name} evolved into ${SPECIES_CATALOG[evolvedTo].name}!`
         : `${state.name} loved that!`,
+      animation: evolvedTo ? 'evolve' : 'pet',
+      evolvedTo,
+      unlockedAchievements,
+    },
+  };
+}
+
+export function recordBallPlay(
+  prevState: CompanionState,
+  nowMs = Date.now()
+): { state: CompanionState; feedback: ActionFeedback } {
+  if (prevState.stage === 'egg' || prevState.isSleeping) {
+    return { state: prevState, feedback: { ok: false, message: 'Cannot play right now.' } };
+  }
+
+  const state: CompanionState = structuredClone(prevState);
+  state.lastUpdatedAt = nowMs;
+  state.vitals.happiness = clamp(state.vitals.happiness + 6);
+  state.vitals.energy = clamp(state.vitals.energy - 2, 5, 100);
+  state.xp += 4;
+  state.coins += 2;
+  state.careStyle.playScore += 5;
+
+  const evolvedTo = checkEvolution(state, nowMs);
+  const unlockedAchievements = checkAchievements(state, nowMs);
+
+  return {
+    state,
+    feedback: {
+      ok: true,
+      message: evolvedTo
+        ? `${state.name} evolved into ${SPECIES_CATALOG[evolvedTo].name}!`
+        : `${state.name} batted the ball! +2 Coins`,
       animation: evolvedTo ? 'evolve' : 'pet',
       evolvedTo,
       unlockedAchievements,
@@ -679,6 +795,50 @@ export function healCompanion(
   };
 }
 
+export function recordFocusCompletion(
+  prevState: CompanionState,
+  minutes: number,
+  nowMs = Date.now()
+): { state: CompanionState; coinsEarned: number; xpEarned: number; feedback: ActionFeedback } {
+  const safeMinutes = Math.max(1, Math.round(minutes));
+  const { coins: coinsEarned, xp: xpEarned } = calculateFocusRewards(safeMinutes);
+
+  const state: CompanionState = structuredClone(prevState);
+  state.lastUpdatedAt = nowMs;
+  state.coins += coinsEarned;
+  state.xp += xpEarned;
+  state.vitals.happiness = clamp(state.vitals.happiness + 16);
+  state.vitals.health = clamp(state.vitals.health + 6);
+  state.careStyle.restScore += 12;
+  state.focus.totalSessions += 1;
+  state.focus.totalMinutes += safeMinutes;
+
+  pushJournal(
+    state,
+    `Completed ${safeMinutes}m Cozy Focus with ${state.name} (+${coinsEarned} Coins, +${xpEarned} XP)!`,
+    'focus',
+    nowMs
+  );
+
+  const evolvedTo = checkEvolution(state, nowMs);
+  const unlockedAchievements = checkAchievements(state, nowMs);
+
+  return {
+    state,
+    coinsEarned,
+    xpEarned,
+    feedback: {
+      ok: true,
+      message: evolvedTo
+        ? `${state.name} evolved into ${SPECIES_CATALOG[evolvedTo].name}!`
+        : `Focus complete! +${coinsEarned} Coins & +${xpEarned} XP`,
+      animation: evolvedTo ? 'evolve' : 'heal',
+      evolvedTo,
+      unlockedAchievements,
+    },
+  };
+}
+
 export function recordMiniGameResult(
   prevState: CompanionState,
   game: 'starCatch' | 'memoryPulse',
@@ -753,7 +913,7 @@ export function selectOrBuyRoom(
     state.activeRoom = roomId;
     return {
       state,
-      feedback: { ok: true, message: `Switched habitat to ${item.name}.` },
+      feedback: { ok: true, message: `Switched sanctuary to ${item.name}.` },
     };
   }
 
@@ -767,7 +927,7 @@ export function selectOrBuyRoom(
   state.coins -= item.cost;
   state.unlockedRooms = [...state.unlockedRooms, roomId];
   state.activeRoom = roomId;
-  pushJournal(state, `Unlocked the ${item.name} habitat!`, 'milestone', nowMs);
+  pushJournal(state, `Unlocked the ${item.name} sanctuary!`, 'milestone', nowMs);
   const unlockedAchievements = checkAchievements(state, nowMs);
 
   return {
@@ -817,7 +977,7 @@ export function selectOrBuyAccessory(
   state.coins -= item.cost;
   state.unlockedAccessories = [...state.unlockedAccessories, accessoryId];
   state.activeAccessory = accessoryId;
-  pushJournal(state, `Unlocked ${item.name} in the wardrobe!`, 'milestone', nowMs);
+  pushJournal(state, `Unlocked ${item.name} in the Studio!`, 'milestone', nowMs);
   const unlockedAchievements = checkAchievements(state, nowMs);
 
   return {

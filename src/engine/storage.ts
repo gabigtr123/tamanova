@@ -47,6 +47,17 @@ export function validateSaveData(raw: unknown): CompanionState | null {
       ...base.records,
       ...(isRecord(raw.records) ? (raw.records as Partial<CompanionState['records']>) : {}),
     },
+    focus: {
+      ...base.focus,
+      ...(isRecord(raw.focus) ? (raw.focus as Partial<CompanionState['focus']>) : {}),
+    },
+    streak: {
+      ...base.streak,
+      ...(isRecord(raw.streak) ? (raw.streak as Partial<CompanionState['streak']>) : {}),
+    },
+    liveWeather: isRecord(raw.liveWeather)
+      ? (raw.liveWeather as unknown as CompanionState['liveWeather'])
+      : null,
     careStyle: {
       ...base.careStyle,
       ...(isRecord(raw.careStyle) ? (raw.careStyle as Partial<CompanionState['careStyle']>) : {}),

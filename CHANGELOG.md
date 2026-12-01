@@ -5,6 +5,17 @@ All notable changes to **TamaNova** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0] - 2026-12-01
+
+### Added
+
+- **Studio-Grade 3D Clay / Designer-Toy Companion Art**: Bespoke 512×512 alpha-isolated WebP figures for all 8 evolution forms (`Solar Egg`, `Sproutling`, `Kitspark`, `Puffkin`, `Solis Fox`, `Volt Lynx`, `Mochi Bear`, `Moss Spirit`), animated at 60fps with spring squash-and-stretch, breathing, tilt, and soft studio shadows.
+- **Full-Bleed Minimalist Sanctuary UI**: Edge-to-edge architectural sanctuaries with panoramic arched windows, volumetric sunbeams, floating frosted-glass HUD, whisper-quiet vital strip, and a 4-action floating capsule dock.
+- **Direct Gesture-First Physics Care**: Drag-to-Feed treats straight onto your companion, stroke-to-pet heart trails, and a bouncy physics Toy Ball your companion chases and bats around the sanctuary.
+- **Cozy Focus Companion Mode (Pomodoro) & Ambient Soundscapes**: 1/15/25/45 min focus sessions (companion automatically wears studio headphones) paired with procedural Web Audio soundscapes (`Soft Rain`, `Warm Hearth`, `Night Crickets`).
+- **Live Real-World Weather Sync**: Optional Open-Meteo integration syncing real local temperature & weather (`Clear`, `Cloudy`, `Rain`, `Snow`, `Storm`) onto the sanctuary window.
+- **Daily Care Streak, Organic Personality Traits & Studio Snapshot**: Daily streak gift bonuses, dynamic traits (`Playful`, `Zen`, `Foodie`, `Spotless`, `Focused`, `Night Owl`), and 1080×1350 shareable Studio Snapshot postcards via Android native Share Sheet.
+
 ## [1.0.0] - 2026-12-01
 
 ### Added

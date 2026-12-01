@@ -222,14 +222,13 @@ export class StarCatchGame {
     }
 
     // Companion catching stars
-    drawCompanionSprite(ctx, this.playerX * w, h * 0.89, 26, {
+    drawCompanionSprite(ctx, this.playerX * w, h * 0.91, 76, {
       species: this.species === 'egg' ? 'sproutling' : this.species,
       mood: 'happy',
       accessory: 'none',
       timeSec,
       eggWarmth: 100,
-      lookX: 0,
-      lookY: -0.6,
+      tiltAngle: this.keys.left ? -0.1 : this.keys.right ? 0.1 : 0,
       bounceY: 0,
       squashX: 1,
       squashY: 1,

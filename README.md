@@ -1,6 +1,6 @@
 # TamaNova
 
-> **A modernized Tamagotchi-inspired virtual companion PWA for Android & Web** — built with TypeScript, 60fps HTML5 Canvas, procedural Web Audio, offline-first Service Worker caching, and a native Kotlin Android wrapper.
+> **A modernized minimalist virtual companion PWA for Android & Web** — featuring studio-grade 3D clay/vinyl art, full-bleed architectural sanctuaries, direct gesture-first physics care, Cozy Focus (Pomodoro) mode, live weather sync, offline-first caching, and a native Kotlin Android wrapper.
 
 [![CI](https://github.com/gabigtr123/tamanova/actions/workflows/ci.yml/badge.svg)](https://github.com/gabigtr123/tamanova/actions/workflows/ci.yml)
 [![Deploy GitHub Pages](https://github.com/gabigtr123/tamanova/actions/workflows/deploy-pages.yml/badge.svg)](https://github.com/gabigtr123/tamanova/actions/workflows/deploy-pages.yml)
@@ -12,10 +12,14 @@
 
 ---
 
-## Highlights
+## Highlights (v2.0)
 
-- **Tactile Modern Hardware UI** — Warm ceramic pocket-console design that adapts seamlessly into a full-viewport (`100dvh`, safe-area aware) native Android app. Includes 4 hardware shell finishes (`Ceramic`, `Matcha`, `Slate`, `Clay`).
-- **Living 60fps Canvas Habitat** — Real-time day/night sky cycles (`Dawn`, `Day`, `Dusk`, `Night`), weather modes (`Firefly Breeze`, `Cozy Rain`, `Starfall`), eye-tracking, direct touch petting, floor mess sweeping, and procedural clay-shaded companion animations.
+- **Studio-Grade 3D Clay Companion Art** — Bespoke 512×512 vinyl/clay designer-toy figures for all 8 evolution forms, precached offline as lightweight WebP sprites (~175 KB total) and animated at 60fps with spring physics, breathing, tilt, and soft studio shadows.
+- **Full-Bleed Minimalist Sanctuary UI** — Edge-to-edge architectural sanctuaries (`Sunlit Loft`, `Sakura Terrace`, `Nordic Observatory`, `Botanical Glasshouse`) with panoramic arched windows, volumetric light shafts, floating frosted-glass HUD, whisper-quiet vital strip, and a 4-action floating capsule dock.
+- **Gesture-First Physics Care** — **Drag-to-Feed** treats straight into your companion's sanctuary, **stroke-to-pet** with haptic heart trails, or **toss a bouncy physics ball** that your companion chases and bats back.
+- **Cozy Focus Mode (Pomodoro) & Ambient Soundscapes** — Work or study alongside your companion (who equips studio headphones!) with procedural Web Audio **Soft Rain**, **Warm Hearth**, and **Night Crickets** soundscapes.
+- **Live Real-World Weather Sync** — Optional one-tap **Open-Meteo** sync reflects your real local temperature and sky (`Clear`, `Rain`, `Snow`, `Clouds`) right outside the sanctuary window, with offline fallback.
+- **Daily Streaks, Personality Traits & Studio Snapshot** — Claim daily streak gifts, unlock organic personality traits (`Playful`, `Zen`, `Foodie`, `Spotless`, `Focused`, `Night Owl`), and share 1080×1350 **Studio Snapshot** postcards via Android's native Share Sheet.
 - **Branching 4-Stage Evolution Tree** — Your care habits shape how your companion evolves:
 
 | Stage          | Forms                                                    | How to Reach                                                                            |
@@ -25,11 +29,8 @@
 | **Teen**       | `Kitspark` · `Puffkin`                                   | Reach 45 XP (Play-focused → `Kitspark`, Cozy/Rest-focused → `Puffkin`)                  |
 | **Nova Adult** | `Solis Fox` · `Volt Lynx` · `Mochi Bear` · `Moss Spirit` | Reach 140 XP (Balanced → `Solis`, Games → `Volt`, Comfort → `Mochi`, Spotless → `Moss`) |
 
-- **Real-Time & Offline Progression** — Automatically simulates elapsed time while the app is closed (capped gently so your pet stays recoverable), summarizes what happened while you were away in the Care Journal, and supports JSON save Backup & Restore.
-- **2 Built-in Tactile Mini-Games** — Earn Nova Coins & XP in **Star Catch** (touch-drag/keyboard arcade) and **Memory Pulse** (Web Audio pentatonic rhythm sequence).
-- **Boutique, Achievements & Journal** — Unlock 4 habitat room themes (`Sunlit Studio`, `Sakura Loft`, `Star Observatory`, `Glass Terrarium`), 5 wearable accessories (`Cozy Scarf`, `Studio Cans`, `Amber Shades`, `Nova Crown`, `Starlight Halo`), and 10 achievements.
-- **Zero-Bloat Audio & Android Haptics** — Synthesized Web Audio chimes and `navigator.vibrate` tactile feedback with zero external audio files.
-- **True Offline Android PWA + Native Android APK** — Install straight from Chrome on Android via **Install App**, or download the pre-built native Android `.apk` from the **Android APK** workflow artifacts.
+- **2 Built-in Tactile Mini-Games** — Earn Nova Coins & XP in **Star Catch** (touch-drag/keyboard arcade featuring your 3D companion) and **Memory Pulse** (Web Audio pentatonic rhythm sequence).
+- **True Offline Android PWA + Native Android APK** — Install straight from Chrome on Android via **Install**, or download the pre-built native Android `.apk` from the **Android APK** workflow artifacts.
 
 ---
 
@@ -55,14 +56,16 @@
 
 ## Controls
 
-| Action                                 | Touch / Mobile                    | Desktop Keyboard            |
-| -------------------------------------- | --------------------------------- | --------------------------- |
-| **Warm Egg / Pet Companion**           | Tap companion in habitat          | `Space`                     |
-| **Walk Companion**                     | Tap empty floor space             | —                           |
-| **Clean Floor Mess**                   | Tap mess or **Clean** dock button | `3`                         |
-| **Feed / Play / Clean / Sleep / Care** | Bottom tactile dock               | `1` · `2` · `3` · `4` · `5` |
-| **Star Catch Mini-Game**               | Drag finger across sky            | `←` `→` or `A` `D`          |
-| **Close Sheet**                        | Tap backdrop / `×`                | `Esc`                       |
+| Action                            | Touch / Mobile                                    | Desktop Keyboard   |
+| --------------------------------- | ------------------------------------------------- | ------------------ |
+| **Warm Egg / Pet / Stroke**       | Tap or rub companion in sanctuary                 | `Space`            |
+| **Drag-to-Feed**                  | Open **Care → Drag-to-Feed** and drag food to pet | `1`                |
+| **Toss Bouncy Ball / Mini-Games** | Tap **Play** (and tap ball in-room to bat it!)    | `2`                |
+| **Cozy Focus & Ambient Audio**    | Tap **Focus**                                     | `3`                |
+| **Rooms, Wardrobe & Snapshot**    | Tap **Studio**                                    | `4`                |
+| **Profile, Traits & Daily Gift**  | Tap companion name pill or vital strip            | —                  |
+| **Star Catch Mini-Game**          | Drag finger across sky                            | `←` `→` or `A` `D` |
+| **Close Sheet**                   | Tap backdrop / `×`                                | `Esc`              |
 
 ---
 
@@ -91,15 +94,15 @@ npm run test:coverage
 ```text
 tamanova/
 ├── src/
-│   ├── engine/        # Pure deterministic simulation, catalog, time/sky, storage, Web Audio
-│   ├── renderer/      # 60fps Retina HTML5 Canvas habitat & procedural clay sprite engine
+│   ├── engine/        # Pure deterministic simulation, focus timer, live weather, catalog, storage, Web Audio
+│   ├── renderer/      # Full-bleed architectural sanctuary, 3D WebP sprite engine & Studio Snapshot exporter
 │   ├── games/         # Star Catch (Canvas arcade) & Memory Pulse (rhythm engine)
-│   ├── ui/            # Main UI controller, slide-up sheets, inline SVG icon library
-│   └── styles/        # Vanilla CSS tokens (4 shell themes), base layout, components
-├── public/            # Web App Manifest, maskable & standard PNG icons, robots.txt
+│   ├── ui/            # Minimalist floating HUD controller, slide-up sheets, inline SVG icon library
+│   └── styles/        # Vanilla CSS tokens (4 finishes), full-bleed base layout, frosted glass components
+├── public/            # Web App Manifest, maskable PNG icons, 8 studio 3D clay WebP sprites, robots.txt
 ├── android/           # Native Kotlin Android wrapper (AndroidX WebViewAssetLoader, SDK 35)
-├── scripts/           # Automated PWA verifier & Android asset sync scripts
-├── tests/             # Vitest unit & persistence test suites
+├── scripts/           # Automated PWA & sprite budget verifier + Android asset sync
+├── tests/             # Vitest unit, persistence, focus, and weather test suites
 └── .github/           # CI, GitHub Pages deploy, Android APK, CodeQL, Dependabot & templates
 ```
 

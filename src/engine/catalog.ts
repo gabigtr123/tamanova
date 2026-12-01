@@ -11,6 +11,7 @@ export const FOODS: readonly FoodItem[] = [
   {
     id: 'berry',
     name: 'Sun Berry',
+    emoji: '🍓',
     cost: 0,
     hunger: 20,
     happiness: 6,
@@ -22,6 +23,7 @@ export const FOODS: readonly FoodItem[] = [
   {
     id: 'ramen',
     name: 'Warm Ramen',
+    emoji: '🍜',
     cost: 12,
     hunger: 44,
     happiness: 14,
@@ -33,6 +35,7 @@ export const FOODS: readonly FoodItem[] = [
   {
     id: 'cake',
     name: 'Star Macaron',
+    emoji: '🧁',
     cost: 18,
     hunger: 24,
     happiness: 32,
@@ -44,6 +47,7 @@ export const FOODS: readonly FoodItem[] = [
   {
     id: 'matcha',
     name: 'Cloud Matcha',
+    emoji: '🍵',
     cost: 15,
     hunger: 15,
     happiness: 12,
@@ -57,30 +61,30 @@ export const FOODS: readonly FoodItem[] = [
 export const ROOM_THEMES: readonly RoomThemeItem[] = [
   {
     id: 'studio',
-    name: 'Sunlit Studio',
+    name: 'Sunlit Loft',
     cost: 0,
-    description: 'Warm oak shelves, potted fern, and wide daylight window.',
+    description: 'Arched plaster window, oak floorboards, and warm volumetric light.',
     accent: '#E86A4A',
   },
   {
     id: 'sakura',
-    name: 'Sakura Loft',
+    name: 'Sakura Terrace',
     cost: 45,
-    description: 'Soft blossom petals drifting past a shoji balcony.',
+    description: 'Minimal linen arch with soft drifting blossom petals.',
     accent: '#E07A9A',
   },
   {
     id: 'observatory',
-    name: 'Star Observatory',
+    name: 'Nordic Observatory',
     cost: 65,
-    description: 'Brass telescope dome with vivid aurora & constellations.',
+    description: 'Curved skylight dome bathed in aurora veils & starlight.',
     accent: '#4A8FE7',
   },
   {
     id: 'terrarium',
-    name: 'Glass Terrarium',
+    name: 'Botanical Glasshouse',
     cost: 80,
-    description: 'Lush botanical glasshouse with glowing moss & dewdrops.',
+    description: 'Sun-dappled glass atrium with lush fronds & firefly bokeh.',
     accent: '#4E9A6F',
   },
 ] as const;
@@ -90,7 +94,7 @@ export const ACCESSORIES: readonly AccessoryItem[] = [
     id: 'none',
     name: 'Natural',
     cost: 0,
-    description: 'No accessory equipped.',
+    description: 'Clean studio look with no accessory.',
   },
   {
     id: 'scarf',
@@ -102,25 +106,25 @@ export const ACCESSORIES: readonly AccessoryItem[] = [
     id: 'headphones',
     name: 'Studio Cans',
     cost: 40,
-    description: 'Retro-modern wireless headphones.',
+    description: 'Minimalist wireless headphones.',
   },
   {
     id: 'shades',
     name: 'Amber Shades',
     cost: 45,
-    description: 'Tinted pocket sunnies with attitude.',
+    description: 'Warm tinted pocket sunglasses.',
   },
   {
     id: 'crown',
     name: 'Nova Crown',
     cost: 70,
-    description: 'Tiny brushed-gold crown for royal pets.',
+    description: 'Brushed-gold minimalist crown.',
   },
   {
     id: 'halo',
     name: 'Starlight Halo',
     cost: 90,
-    description: 'Floating golden orbit ring.',
+    description: 'Floating golden orbit halo.',
   },
 ] as const;
 
@@ -129,37 +133,41 @@ export const SPECIES_CATALOG: Record<SpeciesId, SpeciesMeta> = {
     id: 'egg',
     name: 'Solar Egg',
     stage: 'egg',
-    tagline: 'Warm and humming softly. Tap to help it hatch!',
+    tagline: 'Warm ceramic shell humming with starlight. Tap to hatch.',
     primaryColor: '#FFF7EC',
     secondaryColor: '#F1C6A8',
     accentColor: '#E86A4A',
+    spritePath: './sprites/egg.webp',
   },
   sproutling: {
     id: 'sproutling',
     name: 'Sproutling',
     stage: 'baby',
-    tagline: 'Curious little mochi spirit with a golden leaf sprout.',
+    tagline: 'Curious little mochi spirit with a glowing leaf sprout.',
     primaryColor: '#F6E6D4',
     secondaryColor: '#E88363',
     accentColor: '#F2C14E',
+    spritePath: './sprites/sproutling.webp',
   },
   spark: {
     id: 'spark',
     name: 'Kitspark',
     stage: 'teen',
-    tagline: 'Lively ear-twitching adventurer full of bounce.',
+    tagline: 'Lively fox-kitten adventurer full of bounce and curiosity.',
     primaryColor: '#F39B6D',
     secondaryColor: '#FFF1DE',
     accentColor: '#F5C451',
+    spritePath: './sprites/spark.webp',
   },
   cloud: {
     id: 'cloud',
     name: 'Puffkin',
     stage: 'teen',
-    tagline: 'Gentle cloud-soft friend who adores naps and snacks.',
+    tagline: 'Gentle cloud-soft bear who adores naps and quiet moments.',
     primaryColor: '#EDE6DB',
     secondaryColor: '#D6B99E',
     accentColor: '#76B08E',
+    spritePath: './sprites/cloud.webp',
   },
   solis: {
     id: 'solis',
@@ -169,6 +177,7 @@ export const SPECIES_CATALOG: Record<SpeciesId, SpeciesMeta> = {
     primaryColor: '#E87A56',
     secondaryColor: '#FFF3E2',
     accentColor: '#F4C44E',
+    spritePath: './sprites/solis.webp',
   },
   volt: {
     id: 'volt',
@@ -178,6 +187,7 @@ export const SPECIES_CATALOG: Record<SpeciesId, SpeciesMeta> = {
     primaryColor: '#5D9BE6',
     secondaryColor: '#EEF5FF',
     accentColor: '#F6C945',
+    spritePath: './sprites/volt.webp',
   },
   mochi: {
     id: 'mochi',
@@ -187,6 +197,7 @@ export const SPECIES_CATALOG: Record<SpeciesId, SpeciesMeta> = {
     primaryColor: '#F2E5D5',
     secondaryColor: '#D8A28B',
     accentColor: '#E289A1',
+    spritePath: './sprites/mochi.webp',
   },
   moss: {
     id: 'moss',
@@ -196,6 +207,7 @@ export const SPECIES_CATALOG: Record<SpeciesId, SpeciesMeta> = {
     primaryColor: '#6DAE85',
     secondaryColor: '#EAF6EC',
     accentColor: '#E8C55A',
+    spritePath: './sprites/moss.webp',
   },
 };
 
@@ -215,14 +227,20 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   {
     id: 'gentle_touch',
     title: 'Warm Bond',
-    description: 'Pet your companion 10 times directly in the habitat.',
+    description: 'Pet or stroke your companion 10 times.',
     rewardCoins: 15,
   },
   {
     id: 'spotless_home',
-    title: 'Spotless Habitat',
-    description: 'Clean and bathe your companion 5 times.',
+    title: 'Spotless Sanctuary',
+    description: 'Bathe and tidy your companion 5 times.',
     rewardCoins: 15,
+  },
+  {
+    id: 'deep_focus',
+    title: 'Flow State',
+    description: 'Complete a Cozy Focus session alongside your companion.',
+    rewardCoins: 25,
   },
   {
     id: 'teen_evolution',
@@ -250,14 +268,14 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   },
   {
     id: 'interior_designer',
-    title: 'Home Stylist',
-    description: 'Unlock a new habitat room theme from the shop.',
+    title: 'Sanctuary Stylist',
+    description: 'Unlock a new sanctuary room from the Studio.',
     rewardCoins: 20,
   },
   {
     id: 'fashion_icon',
-    title: 'Pocket Fashion',
-    description: 'Unlock and wear an accessory from the shop.',
+    title: 'Studio Fashion',
+    description: 'Unlock and wear an accessory from the Studio.',
     rewardCoins: 20,
   },
 ] as const;
