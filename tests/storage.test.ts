@@ -45,4 +45,22 @@ describe('TamaNova Storage Persistence', () => {
     expect(importSaveJson('{"invalid":true}')).toBeNull();
     expect(validateSaveData(null)).toBeNull();
   });
+
+  it('migrates legacy v2 saves seamlessly into schemaVersion 3 with Codex & Daily Goals', () => {
+    const legacyV2 = {
+      schemaVersion: 2,
+      name: 'LegacyMochi',
+      stage: 'adult',
+      species: 'mochi',
+      coins: 140,
+      vitals: { hunger: 75, happiness: 80, energy: 85, hygiene: 90, health: 95 },
+    };
+    const migrated = validateSaveData(legacyV2);
+    expect(migrated).not.toBeNull();
+    expect(migrated?.schemaVersion).toBe(3);
+    expect(migrated?.name).toBe('LegacyMochi');
+    expect(migrated?.codex.discoveredSpecies).toContain('mochi');
+    expect(migrated?.dailyGoals.length).toBeGreaterThanOrEqual(3);
+    expect(migrated?.ingredients.starberry).toBe(1);
+  });
 });

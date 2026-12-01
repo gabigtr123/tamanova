@@ -1,21 +1,50 @@
-import { ACCESSORIES, ACHIEVEMENTS, FOODS, ROOM_THEMES, SPECIES_CATALOG } from './catalog';
+import {
+  ACCESSORIES,
+  ACHIEVEMENTS,
+  FOODS,
+  INGREDIENTS,
+  PROPS,
+  RECIPES,
+  ROOM_THEMES,
+  SECRET_CODES,
+  SPECIES_CATALOG,
+} from './catalog';
+import {
+  createExpedition,
+  DESTINATIONS,
+  resolveExpeditionDiscovery,
+  SOUVENIRS,
+} from './expeditions';
 import { calculateFocusRewards } from './focus';
 import { formatDuration } from './time';
 import type {
   AccessoryId,
   ActionFeedback,
   CompanionState,
+  DestinationId,
   FoodId,
   JournalEntry,
   MoodState,
   PersonalityTrait,
+  PlaydateVisitor,
+  PropId,
+  RecipeId,
   RoomThemeId,
   SpeciesId,
+  UserMoodId,
 } from './types';
+import {
+  addCustomDailyGoal,
+  createDefaultDailyGoals,
+  recordMoodForToday,
+  refreshDailyGoalsForDate,
+  USER_MOODS,
+} from './wellness';
 
-export const SCHEMA_VERSION = 2;
-const MAX_JOURNAL_ENTRIES = 40;
+export const SCHEMA_VERSION = 3;
+const MAX_JOURNAL_ENTRIES = 45;
 const MAX_MESSES = 3;
+const MAX_ACTIVE_PROPS = 2;
 const MAX_OFFLINE_SIM_MS = 1000 * 60 * 60 * 24;
 
 export function clamp(value: number, min = 0, max = 100): number {
@@ -34,8 +63,15 @@ export function getLocalDateKey(nowMs: number): string {
   return `${y}-${m}-${day}`;
 }
 
+function recordDiscoveredSpecies(state: CompanionState, species: SpeciesId): void {
+  if (!state.codex.discoveredSpecies.includes(species)) {
+    state.codex.discoveredSpecies = [...state.codex.discoveredSpecies, species];
+  }
+}
+
 export function createInitialState(name = 'Nova', nowMs = Date.now()): CompanionState {
   const cleanName = sanitizeName(name);
+  const todayKey = getLocalDateKey(nowMs);
   return {
     schemaVersion: SCHEMA_VERSION,
     name: cleanName,
@@ -47,7 +83,7 @@ export function createInitialState(name = 'Nova', nowMs = Date.now()): Companion
     eggWarmth: 0,
     xp: 0,
     level: 1,
-    coins: 30,
+    coins: 35,
     vitals: {
       hunger: 82,
       happiness: 86,
@@ -71,6 +107,28 @@ export function createInitialState(name = 'Nova', nowMs = Date.now()): Companion
     unlockedRooms: ['studio'],
     activeAccessory: 'none',
     unlockedAccessories: ['none'],
+    activeProps: [],
+    unlockedProps: [],
+    ingredients: {
+      starberry: 1,
+      matchaleaf: 1,
+      honeydew: 0,
+      truffle: 0,
+    },
+    expedition: null,
+    pendingStory: null,
+    dailyGoals: createDefaultDailyGoals(),
+    dailyGoalsDate: todayKey,
+    moodHistory: [],
+    codex: {
+      discoveredSpecies: ['egg'],
+      discoveredSouvenirs: [],
+      redeemedCodes: [],
+      pastCompanions: [],
+      totalExpeditions: 0,
+      totalCrafts: 0,
+      totalPlaydates: 0,
+    },
     achievements: [],
     records: {
       starCatchBest: 0,
@@ -102,6 +160,49 @@ export function createInitialState(name = 'Nova', nowMs = Date.now()): Companion
       weatherMode: 'auto',
       liveWeatherEnabled: false,
       ambientSound: 'off',
+    },
+  };
+}
+
+export function startNewEggPreservingCodex(
+  prevState: CompanionState,
+  nextName = 'Nova',
+  nowMs = Date.now()
+): CompanionState {
+  const fresh = createInitialState(nextName, nowMs);
+  const past = [...prevState.codex.pastCompanions];
+  if (prevState.stage !== 'egg') {
+    past.unshift({
+      name: prevState.name,
+      species: prevState.species,
+      level: prevState.level,
+      bornAt: prevState.bornAt,
+      retiredAt: nowMs,
+      trait: derivePersonalityTraits(prevState)[0] ?? 'Zen',
+    });
+  }
+
+  return {
+    ...fresh,
+    coins: Math.max(fresh.coins, prevState.coins),
+    activeRoom: prevState.activeRoom,
+    unlockedRooms: [...prevState.unlockedRooms],
+    unlockedAccessories: [...prevState.unlockedAccessories],
+    activeProps: [...prevState.activeProps],
+    unlockedProps: [...prevState.unlockedProps],
+    ingredients: { ...prevState.ingredients },
+    dailyGoals: prevState.dailyGoals,
+    dailyGoalsDate: prevState.dailyGoalsDate,
+    moodHistory: [...prevState.moodHistory],
+    achievements: [...prevState.achievements],
+    records: { ...prevState.records },
+    focus: { ...prevState.focus },
+    streak: { ...prevState.streak },
+    liveWeather: prevState.liveWeather,
+    settings: { ...prevState.settings },
+    codex: {
+      ...prevState.codex,
+      pastCompanions: past.slice(0, 12),
     },
   };
 }
@@ -219,6 +320,8 @@ export function getThoughtPrompt(state: CompanionState): string | null {
   if (state.stage === 'egg') {
     return state.eggWarmth >= 60 ? 'Almost hatching!' : 'Tap to warm me';
   }
+  if (state.pendingStory) return 'Back with a story!';
+  if (state.expedition) return 'Exploring outside...';
   if (state.isSleeping) return 'Zzz... dreaming';
   if (state.isSick) return 'Feeling dizzy...';
   if (state.messes.length > 0) return 'Tidy up please';
@@ -323,6 +426,9 @@ function checkAchievements(state: CompanionState, nowMs: number): string[] {
   grant('gentle_touch', state.totalPets >= 10);
   grant('spotless_home', state.totalCleans >= 5);
   grant('deep_focus', state.focus.totalSessions >= 1);
+  grant('first_expedition', state.codex.totalExpeditions >= 1);
+  grant('master_chef', state.codex.totalCrafts >= 1);
+  grant('social_butterfly', state.codex.totalPlaydates >= 1);
   grant('teen_evolution', state.stage === 'teen' || state.stage === 'adult');
   grant('adult_evolution', state.stage === 'adult');
   grant('star_catcher', state.records.starCatchBest >= 12);
@@ -340,6 +446,7 @@ function checkEvolution(state: CompanionState, nowMs: number): SpeciesId | undef
     const nextSpecies = chooseTeenSpecies(state);
     state.stage = 'teen';
     state.species = nextSpecies;
+    recordDiscoveredSpecies(state, nextSpecies);
     state.coins += 20;
     state.vitals.happiness = clamp(state.vitals.happiness + 18);
     state.vitals.health = clamp(state.vitals.health + 15);
@@ -356,6 +463,7 @@ function checkEvolution(state: CompanionState, nowMs: number): SpeciesId | undef
     const nextSpecies = chooseAdultSpecies(state);
     state.stage = 'adult';
     state.species = nextSpecies;
+    recordDiscoveredSpecies(state, nextSpecies);
     state.coins += 35;
     state.vitals.happiness = clamp(state.vitals.happiness + 20);
     state.vitals.health = clamp(state.vitals.health + 20);
@@ -374,7 +482,13 @@ function checkEvolution(state: CompanionState, nowMs: number): SpeciesId | undef
 export function advanceSimulation(
   prevState: CompanionState,
   nowMs: number
-): { state: CompanionState; hatched: boolean; evolvedTo?: SpeciesId; awaySummary?: string } {
+): {
+  state: CompanionState;
+  hatched: boolean;
+  evolvedTo?: SpeciesId;
+  expeditionReturned?: boolean;
+  awaySummary?: string;
+} {
   const rawElapsed = Math.max(0, nowMs - prevState.lastUpdatedAt);
   if (rawElapsed < 500) {
     return { state: prevState, hatched: false };
@@ -386,7 +500,14 @@ export function advanceSimulation(
   const state: CompanionState = structuredClone(prevState);
   state.lastUpdatedAt = nowMs;
 
+  // Refresh daily micro-goals cleanly on calendar day rollover
+  const todayKey = getLocalDateKey(nowMs);
+  const refreshed = refreshDailyGoalsForDate(state.dailyGoals, state.dailyGoalsDate, todayKey);
+  state.dailyGoals = refreshed.goals;
+  state.dailyGoalsDate = refreshed.date;
+
   let hatched = false;
+  let expeditionReturned = false;
   let awaySummary: string | undefined;
 
   if (state.stage === 'egg') {
@@ -396,6 +517,18 @@ export function advanceSimulation(
       hatched = true;
     }
     return { state, hatched };
+  }
+
+  // Check if active expedition completed
+  if (state.expedition && nowMs >= state.expedition.endsAt && !state.pendingStory) {
+    const story = resolveExpeditionDiscovery(
+      state.expedition,
+      state.codex.discoveredSouvenirs,
+      nowMs
+    );
+    state.pendingStory = story;
+    state.expedition = null;
+    expeditionReturned = true;
   }
 
   const sleepFactor = state.isSleeping ? 0.35 : 1;
@@ -460,12 +593,13 @@ export function advanceSimulation(
   const evolvedTo = checkEvolution(state, nowMs);
   checkAchievements(state, nowMs);
 
-  return { state, hatched, evolvedTo, awaySummary };
+  return { state, hatched, evolvedTo, expeditionReturned, awaySummary };
 }
 
 function hatchEggInPlace(state: CompanionState, nowMs: number): void {
   state.stage = 'baby';
   state.species = 'sproutling';
+  recordDiscoveredSpecies(state, 'sproutling');
   state.hatchedAt = nowMs;
   state.eggWarmth = 100;
   state.xp = 5;
@@ -654,6 +788,358 @@ export function feedCompanion(
       animation: evolvedTo ? 'evolve' : 'eat',
       evolvedTo,
       unlockedAchievements,
+    },
+  };
+}
+
+export function craftAndFeedRecipe(
+  prevState: CompanionState,
+  recipeId: RecipeId,
+  nowMs = Date.now()
+): { state: CompanionState; feedback: ActionFeedback } {
+  if (prevState.stage === 'egg' || prevState.isSleeping) {
+    return {
+      state: prevState,
+      feedback: {
+        ok: false,
+        message: 'Companion must be hatched and awake to enjoy gourmet food.',
+      },
+    };
+  }
+
+  const recipe = RECIPES.find((r) => r.id === recipeId);
+  if (!recipe) {
+    return { state: prevState, feedback: { ok: false, message: 'Recipe not found.' } };
+  }
+
+  const [ingA, ingB] = recipe.ingredients;
+  if (prevState.ingredients[ingA] < 1 || prevState.ingredients[ingB] < 1) {
+    return {
+      state: prevState,
+      feedback: { ok: false, message: 'Gather more ingredients from Nova Expeditions!' },
+    };
+  }
+
+  const state: CompanionState = structuredClone(prevState);
+  state.lastUpdatedAt = nowMs;
+  state.ingredients[ingA] -= 1;
+  state.ingredients[ingB] -= 1;
+  state.totalFeeds += 1;
+  state.codex.totalCrafts += 1;
+  state.vitals.hunger = clamp(state.vitals.hunger + recipe.hunger);
+  state.vitals.happiness = clamp(state.vitals.happiness + recipe.happiness);
+  state.vitals.energy = clamp(state.vitals.energy + recipe.energy);
+  state.vitals.health = clamp(state.vitals.health + recipe.health);
+  state.xp += recipe.xp;
+  state.careStyle.treatScore += 14;
+
+  pushJournal(state, `Crafted & served ${recipe.name} to ${state.name}!`, 'care', nowMs);
+  const evolvedTo = checkEvolution(state, nowMs);
+  const unlockedAchievements = checkAchievements(state, nowMs);
+
+  return {
+    state,
+    feedback: {
+      ok: true,
+      message: evolvedTo
+        ? `${state.name} evolved into ${SPECIES_CATALOG[evolvedTo].name}!`
+        : `Delicious! ${state.name} adored ${recipe.name}!`,
+      animation: evolvedTo ? 'evolve' : 'eat',
+      evolvedTo,
+      unlockedAchievements,
+    },
+  };
+}
+
+export function launchExpedition(
+  prevState: CompanionState,
+  destinationId: DestinationId,
+  durationSec: number,
+  nowMs = Date.now()
+): { state: CompanionState; feedback: ActionFeedback } {
+  if (prevState.stage === 'egg' || prevState.isSleeping) {
+    return {
+      state: prevState,
+      feedback: { ok: false, message: 'Companion must be hatched and awake to explore!' },
+    };
+  }
+  if (prevState.expedition || prevState.pendingStory) {
+    return {
+      state: prevState,
+      feedback: { ok: false, message: 'Finish or claim the current expedition first.' },
+    };
+  }
+  if (prevState.vitals.energy < 18) {
+    return {
+      state: prevState,
+      feedback: {
+        ok: false,
+        message: `${prevState.name} is too tired. Rest or drink Matcha first!`,
+      },
+    };
+  }
+
+  const dest = DESTINATIONS.find((d) => d.id === destinationId);
+  if (!dest) return { state: prevState, feedback: { ok: false, message: 'Unknown destination.' } };
+
+  const state: CompanionState = structuredClone(prevState);
+  state.lastUpdatedAt = nowMs;
+  state.vitals.energy = clamp(state.vitals.energy - 10, 5, 100);
+  state.expedition = createExpedition(destinationId, durationSec, nowMs);
+  pushJournal(state, `${state.name} headed out to ${dest.name}!`, 'expedition', nowMs);
+
+  return {
+    state,
+    feedback: {
+      ok: true,
+      message: `${state.name} set off to ${dest.name}!`,
+      animation: 'wake',
+    },
+  };
+}
+
+export function answerStoryChoice(
+  prevState: CompanionState,
+  choiceIndex: 0 | 1,
+  nowMs = Date.now()
+): { state: CompanionState; feedback: ActionFeedback } {
+  const story = prevState.pendingStory;
+  if (!story) {
+    return { state: prevState, feedback: { ok: false, message: 'No pending story to answer.' } };
+  }
+
+  const choice = story.choices[choiceIndex];
+  const state: CompanionState = structuredClone(prevState);
+  state.lastUpdatedAt = nowMs;
+  state.pendingStory = null;
+  state.codex.totalExpeditions += 1;
+
+  const totalCoins = story.baseCoins + choice.bonusCoins;
+  state.coins += totalCoins;
+  state.xp += 16;
+  state.vitals.happiness = clamp(state.vitals.happiness + 14);
+  state.careStyle[choice.styleBoost] += 10;
+  state.ingredients[story.ingredientId] = (state.ingredients[story.ingredientId] ?? 0) + 1;
+
+  if (!state.codex.discoveredSouvenirs.includes(story.souvenirId)) {
+    state.codex.discoveredSouvenirs = [...state.codex.discoveredSouvenirs, story.souvenirId];
+  }
+
+  const souv = SOUVENIRS.find((s) => s.id === story.souvenirId);
+  const ing = INGREDIENTS.find((i) => i.id === story.ingredientId);
+  pushJournal(
+    state,
+    `Expedition discovery: ${choice.reply} Found ${souv?.name ?? 'Souvenir'} & ${ing?.name ?? 'Ingredient'} (+${totalCoins}c).`,
+    'expedition',
+    nowMs
+  );
+
+  const evolvedTo = checkEvolution(state, nowMs);
+  const unlockedAchievements = checkAchievements(state, nowMs);
+
+  return {
+    state,
+    feedback: {
+      ok: true,
+      message: evolvedTo
+        ? `${state.name} evolved into ${SPECIES_CATALOG[evolvedTo].name}!`
+        : `+${totalCoins}c, ${souv?.emoji ?? '✨'} ${souv?.name ?? 'Souvenir'} & ${ing?.emoji ?? ''}!`,
+      animation: evolvedTo ? 'evolve' : 'heal',
+      evolvedTo,
+      unlockedAchievements,
+    },
+  };
+}
+
+export function toggleDailyGoalAction(
+  prevState: CompanionState,
+  goalId: string,
+  nowMs = Date.now()
+): { state: CompanionState; feedback: ActionFeedback } {
+  const target = prevState.dailyGoals.find((g) => g.id === goalId);
+  if (!target) return { state: prevState, feedback: { ok: false, message: 'Goal not found.' } };
+
+  const state: CompanionState = structuredClone(prevState);
+  state.lastUpdatedAt = nowMs;
+  const nowCompleted = !target.completed;
+  state.dailyGoals = state.dailyGoals.map((g) =>
+    g.id === goalId ? { ...g, completed: nowCompleted } : g
+  );
+
+  if (nowCompleted) {
+    state.coins += 8;
+    state.xp += 8;
+    state.vitals.happiness = clamp(state.vitals.happiness + 8);
+    state.careStyle.restScore += 4;
+    pushJournal(state, `Completed daily habit: "${target.text}" (+8 Coins)`, 'focus', nowMs);
+    const evolvedTo = checkEvolution(state, nowMs);
+    const unlockedAchievements = checkAchievements(state, nowMs);
+    return {
+      state,
+      feedback: {
+        ok: true,
+        message: evolvedTo
+          ? `${state.name} evolved into ${SPECIES_CATALOG[evolvedTo].name}!`
+          : `Nice win! +8 Coins & +8 XP`,
+        animation: evolvedTo ? 'evolve' : 'pet',
+        evolvedTo,
+        unlockedAchievements,
+      },
+    };
+  }
+
+  return { state, feedback: { ok: true, message: 'Goal unchecked.' } };
+}
+
+export function addDailyGoalAction(
+  prevState: CompanionState,
+  text: string,
+  nowMs = Date.now()
+): CompanionState {
+  const nextGoals = addCustomDailyGoal(prevState.dailyGoals, text, nowMs);
+  if (nextGoals === prevState.dailyGoals) return prevState;
+  return { ...prevState, dailyGoals: nextGoals, lastUpdatedAt: nowMs };
+}
+
+export function logUserMoodAction(
+  prevState: CompanionState,
+  mood: UserMoodId,
+  nowMs = Date.now()
+): { state: CompanionState; feedback: ActionFeedback } {
+  const def = USER_MOODS.find((m) => m.id === mood) ?? USER_MOODS[0]!;
+  const state: CompanionState = structuredClone(prevState);
+  state.lastUpdatedAt = nowMs;
+  const todayKey = getLocalDateKey(nowMs);
+  const alreadyLoggedToday = state.moodHistory.some((m) => m.date === todayKey);
+  state.moodHistory = recordMoodForToday(state.moodHistory, mood, todayKey);
+  if (!alreadyLoggedToday) {
+    state.coins += 6;
+    state.xp += 5;
+  }
+  state.vitals.happiness = clamp(state.vitals.happiness + 6);
+  pushJournal(
+    state,
+    `Checked in feeling ${def.label} — ${state.name} ${def.reply}`,
+    'focus',
+    nowMs
+  );
+
+  return {
+    state,
+    feedback: {
+      ok: true,
+      message: `${state.name} ${def.reply}`,
+      animation: 'pet',
+    },
+  };
+}
+
+export function toggleOrBuyProp(
+  prevState: CompanionState,
+  propId: PropId,
+  nowMs = Date.now()
+): { state: CompanionState; feedback: ActionFeedback } {
+  const prop = PROPS.find((p) => p.id === propId);
+  if (!prop) return { state: prevState, feedback: { ok: false, message: 'Prop not found.' } };
+
+  const state: CompanionState = structuredClone(prevState);
+  state.lastUpdatedAt = nowMs;
+
+  if (state.unlockedProps.includes(propId)) {
+    if (state.activeProps.includes(propId)) {
+      state.activeProps = state.activeProps.filter((id) => id !== propId);
+      return { state, feedback: { ok: true, message: `Stored ${prop.name} away.` } };
+    }
+    const next = [...state.activeProps, propId].slice(-MAX_ACTIVE_PROPS);
+    state.activeProps = next;
+    return {
+      state,
+      feedback: { ok: true, message: `Placed ${prop.name} in the sanctuary!`, animation: 'pet' },
+    };
+  }
+
+  if (state.coins < prop.cost) {
+    return {
+      state: prevState,
+      feedback: { ok: false, message: `Need ${prop.cost} Nova Coins for ${prop.name}.` },
+    };
+  }
+
+  state.coins -= prop.cost;
+  state.unlockedProps = [...state.unlockedProps, propId];
+  state.activeProps = [...state.activeProps, propId].slice(-MAX_ACTIVE_PROPS);
+  pushJournal(state, `Unlocked & placed ${prop.name} in the sanctuary!`, 'milestone', nowMs);
+
+  return {
+    state,
+    feedback: { ok: true, message: `Placed ${prop.name}! Tap it in the room.`, animation: 'pet' },
+  };
+}
+
+export function recordPlaydateVisit(
+  prevState: CompanionState,
+  visitor: PlaydateVisitor,
+  nowMs = Date.now()
+): { state: CompanionState; feedback: ActionFeedback } {
+  const state: CompanionState = structuredClone(prevState);
+  state.lastUpdatedAt = nowMs;
+  state.codex.totalPlaydates += 1;
+  state.coins += 10;
+  state.xp += 10;
+  state.vitals.happiness = clamp(state.vitals.happiness + 18);
+  state.careStyle.playScore += 8;
+
+  pushJournal(
+    state,
+    `${visitor.name} (${SPECIES_CATALOG[visitor.species].name}) visited for a playdate! (+10 Coins)`,
+    'social',
+    nowMs
+  );
+
+  const evolvedTo = checkEvolution(state, nowMs);
+  const unlockedAchievements = checkAchievements(state, nowMs);
+
+  return {
+    state,
+    feedback: {
+      ok: true,
+      message: `${visitor.name} joined the sanctuary! +10 Coins`,
+      animation: evolvedTo ? 'evolve' : 'pet',
+      evolvedTo,
+      unlockedAchievements,
+    },
+  };
+}
+
+export function redeemSecretCode(
+  prevState: CompanionState,
+  rawCode: string,
+  nowMs = Date.now()
+): { state: CompanionState; feedback: ActionFeedback } {
+  const code = rawCode.trim().toUpperCase();
+  const entry = SECRET_CODES[code];
+  if (!entry) {
+    return { state: prevState, feedback: { ok: false, message: 'Code not recognized.' } };
+  }
+  if (prevState.codex.redeemedCodes.includes(code)) {
+    return { state: prevState, feedback: { ok: false, message: 'Code already redeemed!' } };
+  }
+
+  const state: CompanionState = structuredClone(prevState);
+  state.lastUpdatedAt = nowMs;
+  state.coins += entry.coins;
+  if (entry.ingredient) {
+    state.ingredients[entry.ingredient] = (state.ingredients[entry.ingredient] ?? 0) + 1;
+  }
+  state.codex.redeemedCodes = [...state.codex.redeemedCodes, code];
+  pushJournal(state, `Redeemed gift code ${code}: ${entry.message}`, 'milestone', nowMs);
+
+  return {
+    state,
+    feedback: {
+      ok: true,
+      message: entry.message,
+      animation: 'heal',
     },
   };
 }

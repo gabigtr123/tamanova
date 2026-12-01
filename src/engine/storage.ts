@@ -1,5 +1,5 @@
 import { createInitialState, sanitizeName, SCHEMA_VERSION } from './simulation';
-import type { CompanionState } from './types';
+import type { CompanionState, SpeciesId } from './types';
 
 export const STORAGE_KEY = 'tamanova.save.v1';
 
@@ -26,6 +26,11 @@ export function validateSaveData(raw: unknown): CompanionState | null {
   }
 
   const base = createInitialState(sanitizeName(raw.name), Date.now());
+  const rawCodex = isRecord(raw.codex) ? (raw.codex as Partial<CompanionState['codex']>) : {};
+  const species = typeof raw.species === 'string' ? (raw.species as SpeciesId) : base.species;
+  const discoveredSpecies = Array.isArray(rawCodex.discoveredSpecies)
+    ? Array.from(new Set([...rawCodex.discoveredSpecies, species]))
+    : Array.from(new Set(['egg' as SpeciesId, species]));
 
   return {
     ...base,
@@ -55,6 +60,42 @@ export function validateSaveData(raw: unknown): CompanionState | null {
       ...base.streak,
       ...(isRecord(raw.streak) ? (raw.streak as Partial<CompanionState['streak']>) : {}),
     },
+    ingredients: {
+      ...base.ingredients,
+      ...(isRecord(raw.ingredients)
+        ? (raw.ingredients as Partial<CompanionState['ingredients']>)
+        : {}),
+    },
+    codex: {
+      ...base.codex,
+      ...rawCodex,
+      discoveredSpecies,
+      discoveredSouvenirs: Array.isArray(rawCodex.discoveredSouvenirs)
+        ? rawCodex.discoveredSouvenirs
+        : [],
+      redeemedCodes: Array.isArray(rawCodex.redeemedCodes) ? rawCodex.redeemedCodes : [],
+      pastCompanions: Array.isArray(rawCodex.pastCompanions) ? rawCodex.pastCompanions : [],
+    },
+    activeProps: Array.isArray(raw.activeProps)
+      ? (raw.activeProps as CompanionState['activeProps'])
+      : [],
+    unlockedProps: Array.isArray(raw.unlockedProps)
+      ? (raw.unlockedProps as CompanionState['unlockedProps'])
+      : [],
+    dailyGoals: Array.isArray(raw.dailyGoals)
+      ? (raw.dailyGoals as CompanionState['dailyGoals'])
+      : base.dailyGoals,
+    dailyGoalsDate:
+      typeof raw.dailyGoalsDate === 'string' ? raw.dailyGoalsDate : base.dailyGoalsDate,
+    moodHistory: Array.isArray(raw.moodHistory)
+      ? (raw.moodHistory as CompanionState['moodHistory'])
+      : [],
+    expedition: isRecord(raw.expedition)
+      ? (raw.expedition as unknown as CompanionState['expedition'])
+      : null,
+    pendingStory: isRecord(raw.pendingStory)
+      ? (raw.pendingStory as unknown as CompanionState['pendingStory'])
+      : null,
     liveWeather: isRecord(raw.liveWeather)
       ? (raw.liveWeather as unknown as CompanionState['liveWeather'])
       : null,
@@ -64,7 +105,7 @@ export function validateSaveData(raw: unknown): CompanionState | null {
     },
     messes: Array.isArray(raw.messes) ? (raw.messes as CompanionState['messes']) : [],
     journal: Array.isArray(raw.journal)
-      ? (raw.journal as CompanionState['journal']).slice(0, 40)
+      ? (raw.journal as CompanionState['journal']).slice(0, 45)
       : base.journal,
     achievements: Array.isArray(raw.achievements) ? (raw.achievements as string[]) : [],
     unlockedRooms: Array.isArray(raw.unlockedRooms)

@@ -1,6 +1,6 @@
 {
   "name": "tamanova",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "description": "TamaNova — A modern Tamagotchi-inspired virtual companion PWA for Android & Web, deployed on GitHub Pages.",
   "private": true,
   "type": "module",

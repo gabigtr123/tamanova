@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import { NEIGHBOR_FRIENDS } from '../src/engine/playdate';
 import {
+  addDailyGoalAction,
   advanceSimulation,
+  answerStoryChoice,
   canClaimDailyGift,
   claimDailyGift,
   cleanCompanion,
+  craftAndFeedRecipe,
   createInitialState,
   derivePersonalityTraits,
   feedCompanion,
@@ -11,14 +15,21 @@ import {
   getMood,
   getThoughtPrompt,
   healCompanion,
+  launchExpedition,
+  logUserMoodAction,
   petCompanion,
   recordBallPlay,
   recordFocusCompletion,
   recordMiniGameResult,
+  recordPlaydateVisit,
+  redeemSecretCode,
   sanitizeName,
   selectOrBuyAccessory,
   selectOrBuyRoom,
+  startNewEggPreservingCodex,
   tapEgg,
+  toggleDailyGoalAction,
+  toggleOrBuyProp,
   toggleSleep,
 } from '../src/engine/simulation';
 
@@ -235,5 +246,104 @@ describe('TamaNova Simulation Engine', () => {
     const ball = recordBallPlay(focused.state, day2 + 20_000);
     expect(ball.feedback.ok).toBe(true);
     expect(ball.state.coins).toBe(focused.state.coins + 2);
+  });
+
+  it('completes timed Nova Expeditions offline and resolves interactive story choices', () => {
+    const t0 = 500_000;
+    let state = createInitialState('Mochi', t0);
+    state = advanceSimulation(state, t0 + 35_000).state;
+
+    const launched = launchExpedition(state, 'cedar_woods', 30, t0 + 36_000);
+    expect(launched.feedback.ok).toBe(true);
+    expect(launched.state.expedition).not.toBeNull();
+
+    // Advance 45 seconds so expedition finishes offline
+    const returned = advanceSimulation(launched.state, t0 + 81_000);
+    expect(returned.expeditionReturned).toBe(true);
+    expect(returned.state.expedition).toBeNull();
+    expect(returned.state.pendingStory).not.toBeNull();
+
+    const resolved = answerStoryChoice(returned.state, 0, t0 + 82_000);
+    expect(resolved.feedback.ok).toBe(true);
+    expect(resolved.state.pendingStory).toBeNull();
+    expect(resolved.state.codex.totalExpeditions).toBe(1);
+    expect(resolved.state.codex.discoveredSouvenirs).toHaveLength(1);
+    expect(resolved.state.ingredients.truffle).toBe(1);
+    expect(resolved.state.achievements).toContain('first_expedition');
+  });
+
+  it('crafts DIY gourmet recipes, places up to 2 interactive props, and redeems secret codes', () => {
+    const t0 = 900_000;
+    let state = createInitialState('Chef', t0);
+    state = advanceSimulation(state, t0 + 35_000).state;
+
+    // Initial state starts with 1 starberry + 1 matchaleaf -> parfait craftable
+    const crafted = craftAndFeedRecipe(state, 'parfait', t0 + 36_000);
+    expect(crafted.feedback.ok).toBe(true);
+    expect(crafted.state.ingredients.starberry).toBe(0);
+    expect(crafted.state.ingredients.matchaleaf).toBe(0);
+    expect(crafted.state.codex.totalCrafts).toBe(1);
+    expect(crafted.state.achievements).toContain('master_chef');
+
+    // Second craft without ingredients fails cleanly
+    const failedCraft = craftAndFeedRecipe(crafted.state, 'parfait', t0 + 37_000);
+    expect(failedCraft.feedback.ok).toBe(false);
+
+    // Redeem secret code once, reject duplicate & invalid
+    const redeemed = redeemSecretCode(crafted.state, 'nova2026', t0 + 38_000);
+    expect(redeemed.feedback.ok).toBe(true);
+    expect(redeemed.state.coins).toBe(crafted.state.coins + 50);
+    expect(redeemed.state.ingredients.starberry).toBe(1);
+    expect(redeemed.state.codex.redeemedCodes).toContain('NOVA2026');
+    expect(redeemSecretCode(redeemed.state, 'NOVA2026', t0 + 39_000).feedback.ok).toBe(false);
+    expect(redeemSecretCode(redeemed.state, 'BADCODE', t0 + 39_000).feedback.ok).toBe(false);
+
+    // Buy & place 3 props -> enforces 2 active props max and toggles storage
+    redeemed.state.coins = 200;
+    const p1 = toggleOrBuyProp(redeemed.state, 'turntable', t0 + 40_000);
+    const p2 = toggleOrBuyProp(p1.state, 'teaset', t0 + 41_000);
+    const p3 = toggleOrBuyProp(p2.state, 'lantern', t0 + 42_000);
+    expect(p3.state.unlockedProps).toEqual(['turntable', 'teaset', 'lantern']);
+    expect(p3.state.activeProps).toEqual(['teaset', 'lantern']);
+
+    const stored = toggleOrBuyProp(p3.state, 'teaset', t0 + 43_000);
+    expect(stored.state.activeProps).toEqual(['lantern']);
+  });
+
+  it('tracks daily goals, mood check-ins, playdates, and preserves Codex on New Egg reset', () => {
+    const t0 = new Date(2026, 6, 15, 10, 0).getTime();
+    let state = createInitialState('Kiki', t0);
+    state = advanceSimulation(state, t0 + 35_000).state;
+
+    // Daily goal completion & custom goal
+    const firstGoalId = state.dailyGoals[0]!.id;
+    const toggled = toggleDailyGoalAction(state, firstGoalId, t0 + 36_000);
+    expect(toggled.feedback.ok).toBe(true);
+    expect(toggled.state.dailyGoals[0]?.completed).toBe(true);
+    expect(toggled.state.coins).toBe(state.coins + 8);
+
+    const withGoal = addDailyGoalAction(toggled.state, 'Walk outside', t0 + 37_000);
+    expect(withGoal.dailyGoals).toHaveLength(4);
+
+    // Mood check-in awards coins once per day
+    const mood1 = logUserMoodAction(withGoal, 'calm', t0 + 38_000);
+    expect(mood1.state.moodHistory).toHaveLength(1);
+    expect(mood1.state.coins).toBe(withGoal.coins + 6);
+    const mood2 = logUserMoodAction(mood1.state, 'radiant', t0 + 39_000);
+    expect(mood2.state.coins).toBe(mood1.state.coins);
+
+    // Playdate unlocks Warm Welcome achievement
+    const playdate = recordPlaydateVisit(mood2.state, NEIGHBOR_FRIENDS[0]!, t0 + 40_000);
+    expect(playdate.state.codex.totalPlaydates).toBe(1);
+    expect(playdate.state.achievements).toContain('social_butterfly');
+
+    // New Egg preserves Codex, coins, unlocks, and archives Kiki in Hall of Memories
+    const nextGen = startNewEggPreservingCodex(playdate.state, 'Sora', t0 + 50_000);
+    expect(nextGen.stage).toBe('egg');
+    expect(nextGen.name).toBe('Sora');
+    expect(nextGen.coins).toBe(playdate.state.coins);
+    expect(nextGen.codex.discoveredSpecies).toContain('sproutling');
+    expect(nextGen.codex.pastCompanions).toHaveLength(1);
+    expect(nextGen.codex.pastCompanions[0]?.name).toBe('Kiki');
   });
 });

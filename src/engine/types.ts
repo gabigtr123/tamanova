@@ -10,6 +10,16 @@ export type RoomThemeId = 'studio' | 'sakura' | 'observatory' | 'terrarium';
 
 export type AccessoryId = 'none' | 'crown' | 'headphones' | 'scarf' | 'halo' | 'shades';
 
+export type PropId = 'turntable' | 'teaset' | 'cushion' | 'lantern';
+
+export type IngredientId = 'starberry' | 'matchaleaf' | 'honeydew' | 'truffle';
+
+export type RecipeId = 'parfait' | 'golden_ramen' | 'star_mochi' | 'blossom_tea';
+
+export type DestinationId = 'cedar_woods' | 'sakura_market' | 'cloud_peak' | 'starlight_pier';
+
+export type UserMoodId = 'radiant' | 'calm' | 'tired' | 'stressed';
+
 export type ShellThemeId = 'ceramic' | 'matcha' | 'slate' | 'clay';
 
 export type WeatherMode = 'auto' | 'clear' | 'breeze' | 'rain' | 'starfall';
@@ -54,7 +64,7 @@ export interface JournalEntry {
   id: string;
   timestamp: number;
   message: string;
-  category: 'milestone' | 'care' | 'game' | 'away' | 'focus';
+  category: 'milestone' | 'care' | 'game' | 'away' | 'focus' | 'expedition' | 'social';
 }
 
 export interface GameRecords {
@@ -71,7 +81,69 @@ export interface FocusRecords {
 export interface DailyStreak {
   current: number;
   best: number;
-  lastClaimDate: string | null; // YYYY-MM-DD local
+  lastClaimDate: string | null;
+}
+
+export interface ActiveExpedition {
+  destinationId: DestinationId;
+  startedAt: number;
+  endsAt: number;
+  durationSec: number;
+}
+
+export interface StoryChoice {
+  label: string;
+  reply: string;
+  styleBoost: keyof CareStyleCounters;
+  bonusCoins: number;
+}
+
+export interface PendingStoryEvent {
+  id: string;
+  destinationId: DestinationId;
+  prompt: string;
+  souvenirId: string;
+  ingredientId: IngredientId;
+  baseCoins: number;
+  choices: [StoryChoice, StoryChoice];
+}
+
+export interface DailyGoalItem {
+  id: string;
+  text: string;
+  completed: boolean;
+  custom?: boolean;
+}
+
+export interface MoodCheckInEntry {
+  date: string; // YYYY-MM-DD
+  mood: UserMoodId;
+}
+
+export interface PastCompanionRecord {
+  name: string;
+  species: SpeciesId;
+  level: number;
+  bornAt: number;
+  retiredAt: number;
+  trait: PersonalityTrait;
+}
+
+export interface CodexState {
+  discoveredSpecies: SpeciesId[];
+  discoveredSouvenirs: string[];
+  redeemedCodes: string[];
+  pastCompanions: PastCompanionRecord[];
+  totalExpeditions: number;
+  totalCrafts: number;
+  totalPlaydates: number;
+}
+
+export interface PlaydateVisitor {
+  name: string;
+  species: SpeciesId;
+  accessory: AccessoryId;
+  tagline: string;
 }
 
 export interface AppSettings {
@@ -91,7 +163,7 @@ export interface CompanionState {
   bornAt: number;
   hatchedAt: number | null;
   lastUpdatedAt: number;
-  eggWarmth: number; // 0..100
+  eggWarmth: number;
   xp: number;
   level: number;
   coins: number;
@@ -107,6 +179,15 @@ export interface CompanionState {
   unlockedRooms: RoomThemeId[];
   activeAccessory: AccessoryId;
   unlockedAccessories: AccessoryId[];
+  activeProps: PropId[];
+  unlockedProps: PropId[];
+  ingredients: Record<IngredientId, number>;
+  expedition: ActiveExpedition | null;
+  pendingStory: PendingStoryEvent | null;
+  dailyGoals: DailyGoalItem[];
+  dailyGoalsDate: string;
+  moodHistory: MoodCheckInEntry[];
+  codex: CodexState;
   achievements: string[];
   records: GameRecords;
   focus: FocusRecords;
@@ -152,6 +233,34 @@ export interface AccessoryItem {
   description: string;
 }
 
+export interface PropItem {
+  id: PropId;
+  name: string;
+  emoji: string;
+  cost: number;
+  description: string;
+  xRatio: number;
+}
+
+export interface IngredientItem {
+  id: IngredientId;
+  name: string;
+  emoji: string;
+}
+
+export interface RecipeItem {
+  id: RecipeId;
+  name: string;
+  emoji: string;
+  ingredients: [IngredientId, IngredientId];
+  hunger: number;
+  happiness: number;
+  energy: number;
+  health: number;
+  xp: number;
+  description: string;
+}
+
 export interface AchievementDef {
   id: string;
   title: string;
@@ -164,6 +273,7 @@ export interface SpeciesMeta {
   name: string;
   stage: LifeStage;
   tagline: string;
+  unlockHint: string;
   primaryColor: string;
   secondaryColor: string;
   accentColor: string;

@@ -12,14 +12,15 @@
 
 ---
 
-## Highlights (v2.0)
+## Highlights (v3.0)
 
-- **Studio-Grade 3D Clay Companion Art** — Bespoke 512×512 vinyl/clay designer-toy figures for all 8 evolution forms, precached offline as lightweight WebP sprites (~175 KB total) and animated at 60fps with spring physics, breathing, tilt, and soft studio shadows.
-- **Full-Bleed Minimalist Sanctuary UI** — Edge-to-edge architectural sanctuaries (`Sunlit Loft`, `Sakura Terrace`, `Nordic Observatory`, `Botanical Glasshouse`) with panoramic arched windows, volumetric light shafts, floating frosted-glass HUD, whisper-quiet vital strip, and a 4-action floating capsule dock.
-- **Gesture-First Physics Care** — **Drag-to-Feed** treats straight into your companion's sanctuary, **stroke-to-pet** with haptic heart trails, or **toss a bouncy physics ball** that your companion chases and bats back.
-- **Cozy Focus Mode (Pomodoro) & Ambient Soundscapes** — Work or study alongside your companion (who equips studio headphones!) with procedural Web Audio **Soft Rain**, **Warm Hearth**, and **Night Crickets** soundscapes.
-- **Live Real-World Weather Sync** — Optional one-tap **Open-Meteo** sync reflects your real local temperature and sky (`Clear`, `Rain`, `Snow`, `Clouds`) right outside the sanctuary window, with offline fallback.
-- **Daily Streaks, Personality Traits & Studio Snapshot** — Claim daily streak gifts, unlock organic personality traits (`Playful`, `Zen`, `Foodie`, `Spotless`, `Focused`, `Night Owl`), and share 1080×1350 **Studio Snapshot** postcards via Android's native Share Sheet.
+- **Studio-Grade 3D Clay Diorama & Companion Art** — Bespoke 512×512 vinyl/clay designer-toy figures for all 8 evolution forms + 4 studio 3D clay diorama sanctuaries (`Sunlit Loft`, `Sakura Terrace`, `Nordic Observatory`, `Botanical Glasshouse`), precached offline as lightweight WebP assets and animated at 60fps with spring physics and warm contact shadows.
+- **Nova Expeditions & 2-Choice Story Discoveries** — Send your companion to `Cedar Woods`, `Sakura Market`, `Cloud Peak`, or `Starlight Pier` (`30s / 3m / 10m`, completes offline!) to experience interactive 2-choice stories, collect 12 souvenirs, and forage rare cooking ingredients.
+- **Daily Micro-Habits, 7-Day Mood Mosaic & Guided 4-4-4 Breathing** — Check off personal daily micro-habits, log your daily mood into a 7-day mosaic, or start a 60-second guided breathing session with a pulsing translucent halo synced to your companion.
+- **Interactive Placeable Sanctuary Props** — Place up to 2 animated props (`Vinyl Turntable`, `Matcha Tea Tray`, `Star Floor Cushion`, `Warm Paper Lamp`) directly on your sanctuary floorboards and tap them for cozy particles and chimes.
+- **Nova Codex, Hall of Memories & DIY Craft Kitchen** — Track all 8 species (with unlock hints), 12 expedition souvenirs, retired companions preserved across New Egg resets, craft 4 gourmet recipes from foraged ingredients, and redeem secret gift codes (`NOVA2026`, `MOCHILOVE`, `STARLIGHT`, `ZENFLOW`).
+- **Serverless Friend Playdates ("Nova Pass") & Duo Snapshots** — Exchange copyable `NOVA:...` codes with friends or 1-tap invite neighbors (`Yuki`, `Hana`, `Boba`) to hang out live on your sanctuary rug and capture 1080×1350 **Duo Studio Snapshot** postcards!
+- **Gesture-First Physics Care, Cozy Focus & Live Weather** — **Drag-to-Feed**, **stroke-to-pet**, bouncy physics **Toy Ball**, Pomodoro **Cozy Focus** with procedural Web Audio soundscapes (`Soft Rain`, `Warm Hearth`, `Night Crickets`), and optional **Open-Meteo** live local weather sync.
 - **Branching 4-Stage Evolution Tree** — Your care habits shape how your companion evolves:
 
 | Stage          | Forms                                                    | How to Reach                                                                            |
@@ -29,7 +30,7 @@
 | **Teen**       | `Kitspark` · `Puffkin`                                   | Reach 45 XP (Play-focused → `Kitspark`, Cozy/Rest-focused → `Puffkin`)                  |
 | **Nova Adult** | `Solis Fox` · `Volt Lynx` · `Mochi Bear` · `Moss Spirit` | Reach 140 XP (Balanced → `Solis`, Games → `Volt`, Comfort → `Mochi`, Spotless → `Moss`) |
 
-- **2 Built-in Tactile Mini-Games** — Earn Nova Coins & XP in **Star Catch** (touch-drag/keyboard arcade featuring your 3D companion) and **Memory Pulse** (Web Audio pentatonic rhythm sequence).
+- **2 Built-in Tactile Mini-Games** — Earn Nova Coins & XP in **Star Catch** (touch-drag/keyboard arcade) and **Memory Pulse** (Web Audio pentatonic rhythm sequence).
 - **True Offline Android PWA + Native Android APK** — Install straight from Chrome on Android via **Install**, or download the pre-built native Android `.apk` from the **Android APK** workflow artifacts.
 
 ---

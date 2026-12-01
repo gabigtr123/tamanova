@@ -1,7 +1,16 @@
 import { soundEngine } from '../engine/audio';
+import { PROPS } from '../engine/catalog';
+import { DESTINATIONS } from '../engine/expeditions';
 import { getMood, getThoughtPrompt } from '../engine/simulation';
 import { getSkyPalette } from '../engine/time';
-import type { CompanionState, FoodItem, RoomThemeId } from '../engine/types';
+import type {
+  CompanionState,
+  FoodItem,
+  PlaydateVisitor,
+  PropId,
+  RoomThemeId,
+} from '../engine/types';
+import { getBreathingPhase } from '../engine/wellness';
 import { drawCompanionSprite, preloadAllSprites } from './sprites';
 
 interface Particle {
@@ -82,6 +91,13 @@ export class HabitatRenderer {
   private eatingTimer = 0;
 
   private isFocusing = false;
+  private isBreathing = false;
+  private breathingStartSec = 0;
+  private playdateVisitor: PlaydateVisitor | null = null;
+  private visitorBounceY = 0;
+  private visitorBounceVy = 0;
+  private propPulse: Partial<Record<PropId, number>> = {};
+
   private pointerDownOnPet = false;
   private strokeDistance = 0;
   private lastPointerX = 0;
@@ -97,11 +113,17 @@ export class HabitatRenderer {
   private onPetTap: () => void;
   private onMessTap: () => void;
   private onBallHit: () => void;
+  private onPropTap?: (propId: PropId) => void;
 
   constructor(
     canvas: HTMLCanvasElement,
     initialState: CompanionState,
-    callbacks: { onPetTap: () => void; onMessTap: () => void; onBallHit: () => void }
+    callbacks: {
+      onPetTap: () => void;
+      onMessTap: () => void;
+      onBallHit: () => void;
+      onPropTap?: (propId: PropId) => void;
+    }
   ) {
     this.canvas = canvas;
     const context = canvas.getContext('2d');
@@ -111,6 +133,7 @@ export class HabitatRenderer {
     this.onPetTap = callbacks.onPetTap;
     this.onMessTap = callbacks.onMessTap;
     this.onBallHit = callbacks.onBallHit;
+    this.onPropTap = callbacks.onPropTap;
 
     preloadAllSprites();
     preloadRoomBackdrops();
@@ -138,6 +161,26 @@ export class HabitatRenderer {
     if (active) {
       this.petTargetXRatio = 0.5;
       this.toyBall = null;
+    }
+  }
+
+  public setBreathingActive(active: boolean): void {
+    this.isBreathing = active;
+    if (active) {
+      this.breathingStartSec = performance.now() / 1000;
+      this.petTargetXRatio = 0.5;
+      this.toyBall = null;
+    }
+  }
+
+  public setPlaydateVisitor(visitor: PlaydateVisitor | null): void {
+    this.playdateVisitor = visitor;
+    if (visitor) {
+      this.petTargetXRatio = 0.35;
+      this.facing = 1;
+      this.visitorBounceVy = 210;
+      const { width, height } = this.getCssSize();
+      this.spawnBurst(width * 0.5, height * 0.56, 'heart', '#E86A4A', 9);
     }
   }
 
@@ -297,12 +340,72 @@ export class HabitatRenderer {
         }
       }
 
+      // Check taps on active interactive sanctuary props
+      for (const propId of this.state.activeProps) {
+        const prop = PROPS.find((p) => p.id === propId);
+        if (!prop) continue;
+        const effectiveXRatio = this.playdateVisitor
+          ? prop.xRatio < 0.5
+            ? 0.12
+            : 0.88
+          : prop.xRatio;
+        const px = w * effectiveXRatio;
+        const py = floorY - 14;
+        if (Math.hypot(x - px, y - py) < 38) {
+          this.propPulse[propId] = 1;
+          if (propId === 'turntable') {
+            this.spawnBurst(px, py - 24, 'star', '#F4C44E', 7);
+            soundEngine.playPadNote(Math.floor(Math.random() * 4));
+          } else if (propId === 'teaset') {
+            this.spawnBurst(px, py - 22, 'bubble', '#9AD3BC', 8);
+            soundEngine.playPadNote(1);
+          } else if (propId === 'cushion') {
+            this.spawnBurst(px, py - 18, 'heart', '#E86A4A', 7);
+            soundEngine.playBounce();
+          } else {
+            this.spawnBurst(px, py - 28, 'star', '#F6C945', 9);
+            this.particles.push({
+              x: px,
+              y: py - 18,
+              vx: 0,
+              vy: 0,
+              life: 0,
+              maxLife: 0.75,
+              size: 14,
+              kind: 'ring',
+              color: 'rgba(246, 201, 69, 0.8)',
+            });
+            soundEngine.playHeal();
+          }
+          this.onPropTap?.(propId);
+          return;
+        }
+      }
+
+      // Check tap on visiting playdate friend
+      if (this.playdateVisitor) {
+        const vx = w * 0.66;
+        const vy = h * 0.65;
+        if (Math.hypot(x - vx, y - vy) < Math.min(w, h) * 0.24) {
+          this.visitorBounceVy = 220;
+          this.spawnBurst(vx, vy - 40, 'heart', '#E86A4A', 7);
+          soundEngine.playPet();
+          return;
+        }
+      }
+
       const petX = w * this.petXRatio;
       const petY = h * 0.65;
       if (Math.hypot(x - petX, y - petY) < Math.min(w, h) * 0.28) {
         this.pointerDownOnPet = true;
         this.onPetTap();
-      } else if (!this.state.isSleeping && this.state.stage !== 'egg' && !this.isFocusing) {
+      } else if (
+        !this.state.isSleeping &&
+        this.state.stage !== 'egg' &&
+        !this.isFocusing &&
+        !this.isBreathing &&
+        !this.playdateVisitor
+      ) {
         this.petTargetXRatio = Math.max(0.24, Math.min(0.76, x / w));
         this.facing = this.petTargetXRatio >= this.petXRatio ? 1 : -1;
       }
@@ -381,6 +484,21 @@ export class HabitatRenderer {
       }
     }
 
+    if (this.visitorBounceY > 0 || this.visitorBounceVy !== 0) {
+      this.visitorBounceY += this.visitorBounceVy * dt;
+      this.visitorBounceVy -= 820 * dt;
+      if (this.visitorBounceY <= 0) {
+        this.visitorBounceY = 0;
+        this.visitorBounceVy =
+          Math.abs(this.visitorBounceVy) > 75 ? -this.visitorBounceVy * 0.26 : 0;
+      }
+    }
+
+    for (const key of Object.keys(this.propPulse) as PropId[]) {
+      const val = this.propPulse[key] ?? 0;
+      if (val > 0) this.propPulse[key] = Math.max(0, val - dt * 2.4);
+    }
+
     this.squashX += (1 - this.squashX) * Math.min(1, dt * 11);
     this.squashY += (1 - this.squashY) * Math.min(1, dt * 11);
     this.tiltAngle *= Math.max(0, 1 - dt * 4);
@@ -432,7 +550,28 @@ export class HabitatRenderer {
       }
     }
 
-    if (this.state.stage === 'egg' || this.state.isSleeping || this.isFocusing) {
+    if (this.playdateVisitor) {
+      this.petTargetXRatio = 0.35;
+      this.facing = 1;
+      if (Math.random() < dt * 0.85) {
+        this.particles.push({
+          x: width * 0.5 + (Math.random() - 0.5) * 32,
+          y: height * 0.56,
+          vx: (Math.random() - 0.5) * 14,
+          vy: -28 - Math.random() * 14,
+          life: 0,
+          maxLife: 1.6,
+          size: 8 + Math.random() * 3,
+          kind: 'heart',
+          color: '#E86A4A',
+        });
+      }
+    } else if (
+      this.state.stage === 'egg' ||
+      this.state.isSleeping ||
+      this.isFocusing ||
+      this.isBreathing
+    ) {
       this.petTargetXRatio = 0.5;
     } else if (!this.toyBall && !this.draggedFood && timeSec > this.nextWanderAt) {
       this.petTargetXRatio = 0.34 + Math.random() * 0.32;
@@ -441,7 +580,7 @@ export class HabitatRenderer {
 
     const dx = this.petTargetXRatio - this.petXRatio;
     if (Math.abs(dx) > 0.008) {
-      const speed = this.toyBall ? 0.46 : 0.13;
+      const speed = this.toyBall ? 0.46 : 0.16;
       const step = Math.sign(dx) * Math.min(Math.abs(dx), dt * speed);
       this.petXRatio += step;
       this.facing = dx >= 0 ? 1 : -1;
@@ -461,6 +600,20 @@ export class HabitatRenderer {
         size: 14,
         kind: 'zzz',
         color: '#FFF7E8',
+      });
+    }
+
+    if (this.state.expedition && Math.random() < dt * 0.9) {
+      this.particles.push({
+        x: width * this.petXRatio + (Math.random() - 0.5) * 70,
+        y: height * 0.62 + (Math.random() - 0.5) * 40,
+        vx: (Math.random() - 0.5) * 12,
+        vy: -18 - Math.random() * 12,
+        life: 0,
+        maxLife: 1.4,
+        size: 5 + Math.random() * 3,
+        kind: 'star',
+        color: '#F4C44E',
       });
     }
 
@@ -759,19 +912,234 @@ export class HabitatRenderer {
     }
   }
 
+  private drawActiveProps(
+    ctx: CanvasRenderingContext2D,
+    w: number,
+    h: number,
+    timeSec: number
+  ): void {
+    const floorY = h * 0.775;
+    for (const propId of this.state.activeProps) {
+      const prop = PROPS.find((p) => p.id === propId);
+      if (!prop) continue;
+      const effectiveXRatio = this.playdateVisitor
+        ? prop.xRatio < 0.5
+          ? 0.12
+          : 0.88
+        : prop.xRatio;
+      const x = w * effectiveXRatio;
+      const pulse = this.propPulse[propId] ?? 0;
+      const scale = 1 + Math.sin(pulse * Math.PI) * 0.12;
+
+      ctx.save();
+      ctx.translate(x, floorY);
+
+      // Soft warm contact shadow grounding prop onto floorboards
+      ctx.save();
+      ctx.globalCompositeOperation = 'multiply';
+      const sh = ctx.createRadialGradient(0, 3, 4, 0, 3, 28);
+      sh.addColorStop(0, 'rgba(62, 46, 34, 0.36)');
+      sh.addColorStop(1, 'rgba(62, 46, 34, 0)');
+      ctx.fillStyle = sh;
+      ctx.beginPath();
+      ctx.ellipse(0, 3, 28, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.scale(scale, scale);
+
+      if (propId === 'turntable') {
+        // Warm oak vinyl plinth
+        ctx.fillStyle = '#C99A6B';
+        ctx.beginPath();
+        ctx.roundRect(-24, -18, 48, 20, 6);
+        ctx.fill();
+        ctx.fillStyle = '#E5BE92';
+        ctx.beginPath();
+        ctx.roundRect(-24, -22, 48, 8, 5);
+        ctx.fill();
+        // Spinning vinyl record
+        ctx.save();
+        ctx.translate(-3, -18);
+        ctx.scale(1, 0.42);
+        ctx.fillStyle = '#24272D';
+        ctx.beginPath();
+        ctx.arc(0, 0, 15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(0, 0, 10, timeSec * 2.2, timeSec * 2.2 + 1.4);
+        ctx.stroke();
+        ctx.fillStyle = '#E86A4A';
+        ctx.beginPath();
+        ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        // Tonearm
+        ctx.strokeStyle = '#F7F3EC';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(15, -21);
+        ctx.lineTo(8, -17);
+        ctx.stroke();
+      } else if (propId === 'teaset') {
+        // Wooden tea tray
+        ctx.fillStyle = '#B8895C';
+        ctx.beginPath();
+        ctx.ellipse(0, -2, 24, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        // Ceramic sage teapot
+        ctx.fillStyle = '#6FA082';
+        ctx.beginPath();
+        ctx.ellipse(-5, -12, 12, 10, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#89BA9B';
+        ctx.beginPath();
+        ctx.ellipse(-8, -15, 4, 3, -0.3, 0, Math.PI * 2);
+        ctx.fill();
+        // Lid knob
+        ctx.fillStyle = '#E6D6BC';
+        ctx.beginPath();
+        ctx.arc(-5, -23, 3, 0, Math.PI * 2);
+        ctx.fill();
+        // Tiny yunomi cup
+        ctx.fillStyle = '#F5EFE6';
+        ctx.beginPath();
+        ctx.roundRect(8, -12, 9, 10, 3);
+        ctx.fill();
+        // Gently drifting steam curl
+        const steamShift = Math.sin(timeSec * 2.2) * 3;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+        ctx.lineWidth = 1.6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-5, -28);
+        ctx.quadraticCurveTo(-5 + steamShift, -36, -3 - steamShift * 0.5, -43);
+        ctx.stroke();
+      } else if (propId === 'cushion') {
+        // Plush oat-linen tufted cushion
+        const grad = ctx.createLinearGradient(0, -22, 0, 2);
+        grad.addColorStop(0, '#F8F1E5');
+        grad.addColorStop(1, '#DFCEB6');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.ellipse(0, -7, 25, 11, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#E86A4A';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.ellipse(0, -7, 24, 10, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        // Center golden button tuft
+        ctx.fillStyle = '#E5A93B';
+        ctx.beginPath();
+        ctx.arc(0, -8, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (propId === 'lantern') {
+        // Warm radial glow aura
+        const glowPulse = 0.28 + 0.08 * Math.sin(timeSec * 2.4) + pulse * 0.16;
+        const aura = ctx.createRadialGradient(0, -22, 4, 0, -22, 56);
+        aura.addColorStop(0, `rgba(255, 214, 128, ${glowPulse})`);
+        aura.addColorStop(1, 'rgba(255, 214, 128, 0)');
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(0, -22, 56, 0, Math.PI * 2);
+        ctx.fill();
+        // Oak tripod legs
+        ctx.strokeStyle = '#8B6544';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(-8, 1);
+        ctx.lineTo(-5, -8);
+        ctx.moveTo(8, 1);
+        ctx.lineTo(5, -8);
+        ctx.stroke();
+        // Washi paper shade
+        const shade = ctx.createRadialGradient(-3, -24, 2, 0, -22, 18);
+        shade.addColorStop(0, '#FFFDF5');
+        shade.addColorStop(0.65, '#FFE8B8');
+        shade.addColorStop(1, '#E8C589');
+        ctx.fillStyle = shade;
+        ctx.beginPath();
+        ctx.ellipse(0, -22, 15, 17, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(182, 138, 86, 0.35)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.ellipse(0, -22, 15, 5, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+  }
+
+  private drawBreathingHalo(
+    ctx: CanvasRenderingContext2D,
+    cx: number,
+    cy: number,
+    baseRadius: number,
+    progress: number
+  ): void {
+    const r = baseRadius * (0.68 + progress * 0.44);
+    ctx.save();
+    const grad = ctx.createRadialGradient(cx, cy, r * 0.2, cx, cy, r * 1.25);
+    grad.addColorStop(0, 'rgba(134, 206, 178, 0.28)');
+    grad.addColorStop(0.65, 'rgba(134, 206, 178, 0.14)');
+    grad.addColorStop(1, 'rgba(134, 206, 178, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 1.25, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(255, 253, 248, 0.72)';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(134, 206, 178, 0.55)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 0.84, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   private render(timeSec: number): void {
     const { width, height } = this.resizeIfNeeded();
     const ctx = this.ctx;
 
     const { isNight } = this.drawDioramaRoom(ctx, width, height, timeSec, this.state.activeRoom);
+    this.drawActiveProps(ctx, width, height, timeSec);
     this.drawMesses(ctx, width, height);
 
     const petX = width * this.petXRatio;
     const baselineY = height * 0.77;
     const baseSize = Math.min(width * 0.56, height * 0.3);
+    const companionSize = this.playdateVisitor ? baseSize * 0.9 : baseSize;
     const mood = getMood(this.state);
 
-    drawCompanionSprite(ctx, petX, baselineY, baseSize, {
+    let breathSquashX = this.squashX;
+    let breathSquashY = this.squashY;
+    let breathingLabel: string | null = null;
+
+    if (this.isBreathing) {
+      const frame = getBreathingPhase(timeSec - this.breathingStartSec);
+      this.drawBreathingHalo(
+        ctx,
+        width * 0.5,
+        baselineY - companionSize * 0.48,
+        companionSize * 0.68,
+        frame.progress
+      );
+      breathSquashX = 0.96 + frame.progress * 0.08;
+      breathSquashY = 0.96 + frame.progress * 0.08;
+      breathingLabel = `${frame.label} · 4s`;
+    }
+
+    drawCompanionSprite(ctx, petX, baselineY, companionSize, {
       species: this.state.species,
       mood,
       accessory: this.state.activeAccessory,
@@ -779,19 +1147,60 @@ export class HabitatRenderer {
       eggWarmth: this.state.eggWarmth,
       tiltAngle: this.tiltAngle,
       bounceY: this.bounceY,
-      squashX: this.squashX,
-      squashY: this.squashY,
+      squashX: breathSquashX,
+      squashY: breathSquashY,
       eatingPhase: this.eatingTimer > 0 ? 1 - this.eatingTimer / 1.3 : 0,
       facing: this.facing,
       isFocusing: this.isFocusing,
       nightTint: isNight ? 0.35 : 0,
     });
 
+    if (this.playdateVisitor) {
+      const visitorX = width * 0.66;
+      drawCompanionSprite(ctx, visitorX, baselineY, companionSize, {
+        species: this.playdateVisitor.species,
+        mood: 'happy',
+        accessory: this.playdateVisitor.accessory,
+        timeSec: timeSec + 1.3,
+        eggWarmth: 100,
+        tiltAngle: Math.sin(timeSec * 2.2) * 0.025,
+        bounceY: this.visitorBounceY,
+        squashX: 1,
+        squashY: 1,
+        eatingPhase: 0,
+        facing: -1,
+        isFocusing: false,
+        nightTint: isNight ? 0.35 : 0,
+      });
+    }
+
     this.drawToyBall(ctx);
 
-    const thought = this.isFocusing ? 'Focusing together...' : getThoughtPrompt(this.state);
+    let thought: string | null;
+    if (breathingLabel) {
+      thought = breathingLabel;
+    } else if (this.isFocusing) {
+      thought = 'Focusing together...';
+    } else if (this.playdateVisitor) {
+      thought = `Hanging out with ${this.playdateVisitor.name}!`;
+    } else if (this.state.pendingStory) {
+      thought = 'I found something! ✨';
+    } else if (this.state.expedition) {
+      const dest = DESTINATIONS.find((d) => d.id === this.state.expedition?.destinationId);
+      thought = `Exploring ${dest?.name ?? 'outside'}...`;
+    } else {
+      thought = getThoughtPrompt(this.state);
+    }
+
     if (thought && !this.draggedFood) {
-      this.drawThoughtBubble(ctx, width, petX, baselineY - baseSize * 0.94 - this.bounceY, thought);
+      const bubbleX = this.playdateVisitor ? width * 0.5 : petX;
+      this.drawThoughtBubble(
+        ctx,
+        width,
+        bubbleX,
+        baselineY - companionSize * 0.94 - this.bounceY,
+        thought
+      );
     }
 
     this.drawParticles(ctx);

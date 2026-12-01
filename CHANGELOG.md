@@ -5,6 +5,16 @@ All notable changes to **TamaNova** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.0] - 2026-12-01
+
+### Added
+
+- **Nova Expeditions & 2-Choice Story Discoveries**: Send your companion to 4 destinations (`Cedar Woods`, `Sakura Market`, `Cloud Peak`, `Starlight Pier`) on timed trips (`30s`, `3m`, `10m`) that finish even while offline, unlocking interactive 2-choice stories, 12 collectible souvenirs, and rare recipe ingredients.
+- **Daily Micro-Habits, 7-Day Mood Mosaic & Guided 4-4-4 Breathing**: Gentle daily checklist with custom habit creation, daily mood check-in with 7-day emoji mosaic, and a 60-second serene pulsing breathing halo synchronized with your companion.
+- **Interactive Placeable Sanctuary Props**: Unlock and place up to 2 tactile props live on the 3D sanctuary floor (`Vinyl Turntable`, `Matcha Tea Tray`, `Star Floor Cushion`, `Warm Paper Lamp`) with idle animation and tap-triggered particles & audio chimes.
+- **Nova Codex, Hall of Memories, DIY Craft Kitchen & Secret Gift Codes**: Full 8-species visual Codex with silhouette unlock hints, 12-souvenir shelf, persistent Hall of Memories preserved across New Egg resets, 4 craftable gourmet recipes (`Berry Matcha Parfait`, `Golden Truffle Ramen`, `Starlight Mochi`, `Honey Cedar Elixir`), and secret gift codes (`NOVA2026`, `MOCHILOVE`, `STARLIGHT`, `ZENFLOW`).
+- **Serverless Friend Playdates ("Nova Pass") & Duo Snapshots**: Share Base64URL `NOVA:...` passes or invite built-in neighbors (`Yuki`, `Hana`, `Boba`) so a visiting 3D clay companion hangs out live on your sanctuary rug alongside your pet — complete with **Duo Studio Snapshot** postcard export.
+
 ## [2.0.0] - 2026-12-01
 
 ### Added

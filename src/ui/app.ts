@@ -1,24 +1,50 @@
 import { soundEngine } from '../engine/audio';
-import { ACCESSORIES, ACHIEVEMENTS, FOODS, ROOM_THEMES, SPECIES_CATALOG } from '../engine/catalog';
-import { FOCUS_PRESETS_MIN, FocusSessionEngine } from '../engine/focus';
 import {
+  ACCESSORIES,
+  ACHIEVEMENTS,
+  FOODS,
+  INGREDIENTS,
+  PROPS,
+  RECIPES,
+  ROOM_THEMES,
+  SPECIES_CATALOG,
+} from '../engine/catalog';
+import {
+  DESTINATIONS,
+  EXPEDITION_DURATIONS_SEC,
+  getExpeditionRemainingSec,
+  SOUVENIRS,
+} from '../engine/expeditions';
+import { FOCUS_PRESETS_MIN, FocusSessionEngine } from '../engine/focus';
+import { decodeNovaPass, encodeNovaPass, NEIGHBOR_FRIENDS } from '../engine/playdate';
+import {
+  addDailyGoalAction,
   advanceSimulation,
+  answerStoryChoice,
   canClaimDailyGift,
   claimDailyGift,
   cleanCompanion,
-  createInitialState,
+  craftAndFeedRecipe,
   derivePersonalityTraits,
   feedCompanion,
   getEvolutionProgress,
+  getLocalDateKey,
   getMood,
   healCompanion,
+  launchExpedition,
+  logUserMoodAction,
   petCompanion,
   recordBallPlay,
   recordFocusCompletion,
   recordMiniGameResult,
+  recordPlaydateVisit,
+  redeemSecretCode,
   sanitizeName,
   selectOrBuyAccessory,
   selectOrBuyRoom,
+  startNewEggPreservingCodex,
+  toggleDailyGoalAction,
+  toggleOrBuyProp,
   toggleSleep,
 } from '../engine/simulation';
 import { exportSaveJson, importSaveJson, loadState, saveState } from '../engine/storage';
@@ -28,20 +54,30 @@ import type {
   ActionFeedback,
   AmbientSoundId,
   CompanionState,
+  DestinationId,
   FoodId,
+  PlaydateVisitor,
+  PropId,
+  RecipeId,
   RoomThemeId,
   ShellThemeId,
+  SpeciesId,
+  UserMoodId,
   WeatherMode,
 } from '../engine/types';
 import { fetchLiveWeather, requestBrowserCoordinates } from '../engine/weather';
+import { USER_MOODS } from '../engine/wellness';
 import { MemoryPulseEngine } from '../games/memoryPulse';
 import { StarCatchGame } from '../games/starCatch';
 import { HabitatRenderer } from '../renderer/habitat';
 import { renderStudioSnapshotBlob } from '../renderer/snapshot';
 import { ICONS } from './icons';
 
-type ActiveSheet = 'none' | 'profile' | 'care' | 'play' | 'focus' | 'studio' | 'settings';
-type StudioTab = 'rooms' | 'wardrobe' | 'journal';
+type ActiveSheet = 'none' | 'profile' | 'care' | 'play' | 'focus' | 'studio' | 'settings' | 'story';
+type CareTab = 'essentials' | 'kitchen';
+type PlayTab = 'arcade' | 'explore' | 'friends';
+type FocusTab = 'focus' | 'habits';
+type StudioTab = 'rooms' | 'wardrobe' | 'codex' | 'journal';
 type PlayMode = 'menu' | 'starCatch' | 'memoryPulse';
 
 export interface BeforeInstallPromptEvent extends Event {
@@ -54,6 +90,13 @@ const SHELL_THEME_COLORS: Record<ShellThemeId, { swatch: string; metaTheme: stri
   matcha: { swatch: '#DCE5DD', metaTheme: '#EAF0EA' },
   slate: { swatch: '#1E2329', metaTheme: '#1E2329' },
   clay: { swatch: '#E8C9BA', metaTheme: '#F3E5DC' },
+};
+
+const PROP_TOASTS: Record<PropId, string> = {
+  turntable: 'Vinyl Turntable spun a warm lo-fi chime!',
+  teaset: 'Fresh matcha steam drifted across the sanctuary.',
+  cushion: 'Fluffed the plush Star Cushion — super cozy!',
+  lantern: 'The Paper Lantern bathed the room in amber glow.',
 };
 
 function escapeHtml(text: string): string {
@@ -70,6 +113,13 @@ function vitalClass(val: number): 'good' | 'warn' | 'danger' {
   return 'danger';
 }
 
+function formatCountdown(sec: number): string {
+  const safe = Math.max(0, Math.ceil(sec));
+  const m = Math.floor(safe / 60);
+  const s = safe % 60;
+  return m > 0 ? `${m}m ${String(s).padStart(2, '0')}s` : `${s}s`;
+}
+
 export class TamaNovaApp {
   private root: HTMLElement;
   private state: CompanionState;
@@ -78,9 +128,17 @@ export class TamaNovaApp {
   private toastTimer: number | null = null;
 
   private activeSheet: ActiveSheet = 'none';
+  private careTab: CareTab = 'essentials';
+  private playTab: PlayTab = 'arcade';
+  private focusTab: FocusTab = 'focus';
   private studioTab: StudioTab = 'rooms';
   private playMode: PlayMode = 'menu';
+  private selectedExpeditionSec = 30;
   private feedBarOpen = false;
+
+  private breathingRemainingSec = 0;
+  private activeVisitor: PlaydateVisitor | null = null;
+  private visitorRemainingSec = 0;
 
   private focusEngine = new FocusSessionEngine();
   private starCatch: StarCatchGame | null = null;
@@ -107,7 +165,9 @@ export class TamaNovaApp {
       void this.refreshLiveWeather(false);
     }
 
-    if (caughtUp.awaySummary) {
+    if (caughtUp.expeditionReturned) {
+      this.showToast(`${this.state.name} returned from the expedition with a discovery!`);
+    } else if (caughtUp.awaySummary) {
       this.showToast(caughtUp.awaySummary);
     }
   }
@@ -167,8 +227,11 @@ export class TamaNovaApp {
           </div>
         </header>
 
-        <div id="focus-hud-slot"></div>
-        <div class="update-slot" id="update-banner-slot"></div>
+        <div class="hud-banners">
+          <div id="focus-hud-slot"></div>
+          <div id="status-pills-slot"></div>
+          <div class="update-slot" id="update-banner-slot"></div>
+        </div>
 
         <section class="hud-bottom" aria-label="Companion Controls">
           <div id="feed-drag-slot" style="width:100%; display:flex; justify-content:center"></div>
@@ -203,6 +266,7 @@ export class TamaNovaApp {
         onPetTap: () => this.handlePetTap(),
         onMessTap: () => this.handleCleanAction(),
         onBallHit: () => this.handleBallHit(),
+        onPropTap: (propId) => this.showToast(PROP_TOASTS[propId]),
       });
       this.renderer.start();
     }
@@ -255,8 +319,9 @@ export class TamaNovaApp {
 
   private startLoop(): void {
     const tick = (): void => {
+      const nowMs = Date.now();
       // Advance pet simulation
-      const res = advanceSimulation(this.state, Date.now());
+      const res = advanceSimulation(this.state, nowMs);
       if (res.state !== this.state) {
         this.state = res.state;
         saveState(this.state);
@@ -269,6 +334,10 @@ export class TamaNovaApp {
           soundEngine.playFanfare();
           this.renderer?.triggerEffect('evolve');
           this.showToast(`${this.state.name} evolved into ${SPECIES_CATALOG[res.evolvedTo].name}!`);
+        } else if (res.expeditionReturned) {
+          soundEngine.playFanfare();
+          this.renderer?.triggerEffect('wake');
+          this.showToast(`${this.state.name} returned with an expedition discovery!`);
         }
       }
 
@@ -279,9 +348,36 @@ export class TamaNovaApp {
         if (ticked.justCompleted) {
           this.renderer?.setFocusMode(false);
           const mins = this.focusEngine.getDurationMinutes();
-          const reward = recordFocusCompletion(this.state, mins, Date.now());
+          const reward = recordFocusCompletion(this.state, mins, nowMs);
           this.applyActionResult(reward.state, reward.feedback);
           soundEngine.playFanfare();
+        }
+      }
+
+      // Advance Guided 4-4-4 Breathing timer if running
+      if (this.breathingRemainingSec > 0) {
+        this.breathingRemainingSec -= 1;
+        if (this.breathingRemainingSec <= 0) {
+          this.renderer?.setBreathingActive(false);
+          const reward = recordFocusCompletion(this.state, 1, nowMs);
+          this.state = reward.state;
+          saveState(this.state);
+          this.renderer?.setState(this.state);
+          this.renderer?.triggerEffect('heal');
+          soundEngine.playFanfare();
+          this.showToast(
+            `Calm breathing complete! +${reward.coinsEarned} Coins & +${reward.xpEarned} XP`
+          );
+        }
+      }
+
+      // Advance Friend Playdate visit timer if active
+      if (this.activeVisitor && this.visitorRemainingSec > 0) {
+        this.visitorRemainingSec -= 1;
+        if (this.visitorRemainingSec <= 0) {
+          const leftName = this.activeVisitor.name;
+          this.endPlaydate(false);
+          this.showToast(`${leftName} waved goodbye — see you next time!`);
         }
       }
 
@@ -566,6 +662,75 @@ export class TamaNovaApp {
       }
     }
 
+    // Active Breathing, Playdate & Expedition floating pills
+    const statusSlot = this.root.querySelector<HTMLElement>('#status-pills-slot');
+    if (statusSlot) {
+      const pills: string[] = [];
+
+      if (this.breathingRemainingSec > 0) {
+        pills.push(`
+          <div class="glass-pill focus-hud">
+            <span>🫧 Breathing</span>
+            <span class="focus-time">${formatCountdown(this.breathingRemainingSec)}</span>
+            <button type="button" class="focus-ctrl-btn ghost" id="hud-breath-stop">End</button>
+          </div>
+        `);
+      }
+
+      if (this.activeVisitor) {
+        pills.push(`
+          <div class="glass-pill focus-hud">
+            <span>🤝 ${escapeHtml(this.activeVisitor.name)}</span>
+            <button type="button" class="focus-ctrl-btn" id="hud-duo-snap">Snap Duo</button>
+            <button type="button" class="focus-ctrl-btn ghost" id="hud-playdate-end">Bye</button>
+          </div>
+        `);
+      }
+
+      if (this.state.pendingStory) {
+        pills.push(`
+          <button type="button" class="glass-pill focus-hud clickable story-ready" id="hud-open-story">
+            ✨ Discovery Ready — Tap to Read
+          </button>
+        `);
+      } else if (this.state.expedition) {
+        const dest = DESTINATIONS.find((d) => d.id === this.state.expedition?.destinationId);
+        const rem = getExpeditionRemainingSec(this.state.expedition, Date.now());
+        pills.push(`
+          <button type="button" class="glass-pill focus-hud clickable" id="hud-open-explore">
+            <span>${dest?.emoji ?? '🧭'} ${escapeHtml(dest?.name ?? 'Exploring')}</span>
+            <span class="focus-time">${formatCountdown(rem)}</span>
+          </button>
+        `);
+      }
+
+      statusSlot.innerHTML = pills.join('');
+
+      statusSlot.querySelector('#hud-breath-stop')?.addEventListener('click', () => {
+        this.stopBreathingSession();
+      });
+
+      statusSlot.querySelector('#hud-duo-snap')?.addEventListener('click', () => {
+        void this.handleShareSnapshot();
+      });
+
+      statusSlot.querySelector('#hud-playdate-end')?.addEventListener('click', () => {
+        this.endPlaydate(true);
+      });
+
+      statusSlot.querySelector('#hud-open-story')?.addEventListener('click', () => {
+        soundEngine.playTap();
+        this.openSheet('story');
+      });
+
+      statusSlot.querySelector('#hud-open-explore')?.addEventListener('click', () => {
+        soundEngine.playTap();
+        this.playTab = 'explore';
+        this.playMode = 'menu';
+        this.openSheet('play');
+      });
+    }
+
     // Update Banner
     const updateSlot = this.root.querySelector<HTMLElement>('#update-banner-slot');
     if (updateSlot) {
@@ -611,18 +776,62 @@ export class TamaNovaApp {
         .join('');
     }
 
-    // Subtle attention badge on Care button only when needed
+    // Subtle attention badge on Care or Play buttons when needed
     const needsCare =
       this.state.vitals.hunger < 35 ||
       this.state.vitals.hygiene < 38 ||
       this.state.messes.length > 0 ||
       this.state.isSick;
     this.root.querySelector('#dock-care')?.classList.toggle('needs-attention', needsCare);
+    this.root
+      .querySelector('#dock-play')
+      ?.classList.toggle('needs-attention', this.state.pendingStory !== null);
 
     const focusRunning =
       this.focusEngine.getSnapshot().phase === 'running' ||
-      this.focusEngine.getSnapshot().phase === 'paused';
+      this.focusEngine.getSnapshot().phase === 'paused' ||
+      this.breathingRemainingSec > 0;
     this.root.querySelector('#dock-focus')?.classList.toggle('is-active', focusRunning);
+  }
+
+  private startBreathingSession(): void {
+    this.endPlaydate(false);
+    this.breathingRemainingSec = 60;
+    this.renderer?.setBreathingActive(true);
+    soundEngine.playTap();
+    this.closeSheet();
+    this.syncUI();
+    this.showToast(`Breathe together with ${this.state.name} (4s In · 4s Hold · 4s Out)`);
+  }
+
+  private stopBreathingSession(): void {
+    this.breathingRemainingSec = 0;
+    this.renderer?.setBreathingActive(false);
+    soundEngine.playTap();
+    this.syncUI();
+  }
+
+  private invitePlaydateVisitor(visitor: PlaydateVisitor): void {
+    this.stopBreathingSession();
+    const { state, feedback } = recordPlaydateVisit(this.state, visitor, Date.now());
+    this.activeVisitor = visitor;
+    this.visitorRemainingSec = 90;
+    this.renderer?.setPlaydateVisitor(visitor);
+    this.closeSheet();
+    this.applyActionResult(state, feedback);
+  }
+
+  private endPlaydate(announce: boolean): void {
+    if (!this.activeVisitor) return;
+    const name = this.activeVisitor.name;
+    this.activeVisitor = null;
+    this.visitorRemainingSec = 0;
+    this.renderer?.setPlaydateVisitor(null);
+    this.syncUI();
+    if (announce) {
+      soundEngine.playTap();
+      this.showToast(`Said goodbye to ${name}!`);
+    }
   }
 
   private openSheet(sheet: ActiveSheet): void {
@@ -657,11 +866,12 @@ export class TamaNovaApp {
 
     const titles: Record<Exclude<ActiveSheet, 'none'>, string> = {
       profile: `${this.state.name} · Profile`,
-      care: 'Companion Care',
-      play: 'Play & Arcade',
-      focus: 'Cozy Focus & Ambience',
+      care: 'Care & Kitchen',
+      play: 'Play, Explore & Friends',
+      focus: 'Focus & Daily Habits',
       studio: 'Sanctuary Studio',
       settings: 'Settings',
+      story: 'Expedition Discovery',
     };
 
     slot.innerHTML = `
@@ -692,6 +902,52 @@ export class TamaNovaApp {
     else if (this.activeSheet === 'focus') this.renderFocusSheet(body);
     else if (this.activeSheet === 'studio') this.renderStudioSheet(body);
     else if (this.activeSheet === 'settings') this.renderSettingsSheet(body);
+    else if (this.activeSheet === 'story') this.renderStorySheet(body);
+  }
+
+  private renderStorySheet(body: HTMLElement): void {
+    const story = this.state.pendingStory;
+    if (!story) {
+      this.closeSheet();
+      return;
+    }
+    const dest = DESTINATIONS.find((d) => d.id === story.destinationId);
+    const souv = SOUVENIRS.find((s) => s.id === story.souvenirId);
+    const ing = INGREDIENTS.find((i) => i.id === story.ingredientId);
+
+    body.innerHTML = `
+      <div class="story-card">
+        <div class="story-dest">${dest?.emoji ?? '🧭'} ${escapeHtml(dest?.name ?? 'Nova Expedition')}</div>
+        <p class="story-prompt">
+          <strong>${escapeHtml(this.state.name)}</strong> ${escapeHtml(story.prompt)}
+        </p>
+        <div class="pill-row">
+          <span class="trait-pill">Find: ${souv?.emoji ?? '✨'} ${escapeHtml(souv?.name ?? 'Souvenir')}</span>
+          <span class="trait-pill">+1 ${ing?.emoji ?? '🍓'} ${escapeHtml(ing?.name ?? 'Ingredient')}</span>
+        </div>
+        <div class="story-choices">
+          ${story.choices
+            .map(
+              (c, idx) => `
+              <button type="button" class="story-choice-btn" data-story-choice="${idx}">
+                <span>${escapeHtml(c.label)}</span>
+                <span class="item-price">+${story.baseCoins + c.bonusCoins}c</span>
+              </button>
+            `
+            )
+            .join('')}
+        </div>
+      </div>
+    `;
+
+    body.querySelectorAll<HTMLButtonElement>('[data-story-choice]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.storyChoice) === 1 ? 1 : 0;
+        const { state, feedback } = answerStoryChoice(this.state, idx, Date.now());
+        this.closeSheet();
+        this.applyActionResult(state, feedback);
+      });
+    });
   }
 
   private renderProfileSheet(body: HTMLElement): void {
@@ -762,6 +1018,77 @@ export class TamaNovaApp {
 
   private renderCareSheet(body: HTMLElement): void {
     body.innerHTML = `
+      <div class="sheet-tabs" role="tablist">
+        <button type="button" class="sheet-tab ${this.careTab === 'essentials' ? 'active' : ''}" data-ctab="essentials">Essentials</button>
+        <button type="button" class="sheet-tab ${this.careTab === 'kitchen' ? 'active' : ''}" data-ctab="kitchen">Craft Kitchen</button>
+      </div>
+      <div id="care-tab-body" style="margin-top:10px"></div>
+    `;
+
+    body.querySelectorAll<HTMLButtonElement>('[data-ctab]').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        soundEngine.playTap();
+        this.careTab = tab.dataset.ctab as CareTab;
+        this.renderSheet();
+      });
+    });
+
+    const content = body.querySelector<HTMLElement>('#care-tab-body');
+    if (!content) return;
+
+    if (this.careTab === 'kitchen') {
+      content.innerHTML = `
+        <div class="settings-group">
+          <div class="item-desc">Gather rare ingredients on Nova Expeditions and craft gourmet meals!</div>
+          <div class="ingredient-bar">
+            ${INGREDIENTS.map(
+              (ing) => `
+              <div class="ingredient-pill">
+                <span style="font-size:1.15rem">${ing.emoji}</span>
+                <span>${escapeHtml(ing.name.split(' ')[0] ?? ing.name)}</span>
+                <span class="mono-num">×${this.state.ingredients[ing.id] ?? 0}</span>
+              </div>
+            `
+            ).join('')}
+          </div>
+
+          <div class="item-grid">
+            ${RECIPES.map((r) => {
+              const [a, b] = r.ingredients;
+              const ingA = INGREDIENTS.find((i) => i.id === a);
+              const ingB = INGREDIENTS.find((i) => i.id === b);
+              const canCraft =
+                (this.state.ingredients[a] ?? 0) >= 1 && (this.state.ingredients[b] ?? 0) >= 1;
+              return `
+                <button type="button" class="item-card ${canCraft ? 'equipped' : ''}" data-craft-recipe="${r.id}">
+                  <div class="item-top">
+                    <span class="item-name">${r.emoji} ${escapeHtml(r.name)}</span>
+                    <span class="item-price">${canCraft ? 'CRAFT' : 'LOCKED'}</span>
+                  </div>
+                  <div class="item-desc">${escapeHtml(r.description)}</div>
+                  <div class="item-stats">${ingA?.emoji ?? ''} + ${ingB?.emoji ?? ''} · +${r.hunger} Food · +${r.xp} XP</div>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+
+      content.querySelectorAll<HTMLButtonElement>('[data-craft-recipe]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const { state, feedback } = craftAndFeedRecipe(
+            this.state,
+            btn.dataset.craftRecipe as RecipeId,
+            Date.now()
+          );
+          this.applyActionResult(state, feedback);
+          if (feedback.ok) this.closeSheet();
+        });
+      });
+      return;
+    }
+
+    content.innerHTML = `
       <div class="settings-group">
         <div class="item-grid">
           <button type="button" class="item-card" id="open-drag-feed-btn">
@@ -802,30 +1129,30 @@ export class TamaNovaApp {
       </div>
     `;
 
-    body.querySelector('#open-drag-feed-btn')?.addEventListener('click', () => {
+    content.querySelector('#open-drag-feed-btn')?.addEventListener('click', () => {
       soundEngine.playTap();
       this.closeSheet();
       this.feedBarOpen = true;
       this.renderFeedDragBar();
     });
 
-    body.querySelector('#care-bath-btn')?.addEventListener('click', () => {
+    content.querySelector('#care-bath-btn')?.addEventListener('click', () => {
       this.handleCleanAction();
       this.closeSheet();
     });
 
-    body.querySelector('#care-sleep-btn')?.addEventListener('click', () => {
+    content.querySelector('#care-sleep-btn')?.addEventListener('click', () => {
       this.handleSleepAction();
       this.closeSheet();
     });
 
-    body.querySelector('#care-tonic-btn')?.addEventListener('click', () => {
+    content.querySelector('#care-tonic-btn')?.addEventListener('click', () => {
       const { state, feedback } = healCompanion(this.state, Date.now());
       this.applyActionResult(state, feedback);
       if (feedback.ok) this.closeSheet();
     });
 
-    body.querySelectorAll<HTMLButtonElement>('[data-quick-food]').forEach((btn) => {
+    content.querySelectorAll<HTMLButtonElement>('[data-quick-food]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const { state, feedback } = feedCompanion(
           this.state,
@@ -845,54 +1172,6 @@ export class TamaNovaApp {
     }
     if (this.state.isSleeping) {
       body.innerHTML = `<p class="item-desc">${escapeHtml(this.state.name)} is napping. Wake it up in Care first!</p>`;
-      return;
-    }
-
-    if (this.playMode === 'menu') {
-      body.innerHTML = `
-        <div class="settings-group">
-          <button type="button" class="primary-btn" id="toss-ball-btn">
-            Toss Bouncy Ball into Sanctuary
-          </button>
-
-          <div class="item-grid">
-            <button type="button" class="item-card" id="start-starcatch-btn">
-              <div class="item-top">
-                <span class="item-name">Star Catch</span>
-                <span class="item-price">Best ${this.state.records.starCatchBest}</span>
-              </div>
-              <div class="item-desc">Slide to catch falling stars and dodge storm clouds.</div>
-              <div class="item-stats">Touch Drag · 28s Arcade</div>
-            </button>
-            <button type="button" class="item-card" id="start-memorypulse-btn">
-              <div class="item-top">
-                <span class="item-name">Memory Pulse</span>
-                <span class="item-price">Best R${this.state.records.memoryPulseBest}</span>
-              </div>
-              <div class="item-desc">Echo the glowing pentatonic chime sequence.</div>
-              <div class="item-stats">Audio + Visual Rhythm</div>
-            </button>
-          </div>
-        </div>
-      `;
-
-      body.querySelector('#toss-ball-btn')?.addEventListener('click', () => {
-        this.closeSheet();
-        this.renderer?.spawnToyBall();
-        this.showToast(`Tossed the ball! Tap it to keep bouncing.`);
-      });
-
-      body.querySelector('#start-starcatch-btn')?.addEventListener('click', () => {
-        soundEngine.playTap();
-        this.playMode = 'starCatch';
-        this.renderSheet();
-      });
-
-      body.querySelector('#start-memorypulse-btn')?.addEventListener('click', () => {
-        soundEngine.playTap();
-        this.playMode = 'memoryPulse';
-        this.renderSheet();
-      });
       return;
     }
 
@@ -929,92 +1208,417 @@ export class TamaNovaApp {
       return;
     }
 
-    // Memory Pulse mini-game
-    const engine = new MemoryPulseEngine();
-    body.innerHTML = `
-      <div class="game-hud">
-        <span id="mp-status">Watch the pulse...</span>
-        <span>Round <strong id="mp-round">1</strong></span>
-      </div>
-      <div class="pulse-grid" style="margin-top:10px">
-        <button type="button" class="pulse-pad" data-pad="0">Coral</button>
-        <button type="button" class="pulse-pad" data-pad="1">Sage</button>
-        <button type="button" class="pulse-pad" data-pad="2">Amber</button>
-        <button type="button" class="pulse-pad" data-pad="3">Sky</button>
-      </div>
-    `;
+    if (this.playMode === 'memoryPulse') {
+      const engine = new MemoryPulseEngine();
+      body.innerHTML = `
+        <div class="game-hud">
+          <span id="mp-status">Watch the pulse...</span>
+          <span>Round <strong id="mp-round">1</strong></span>
+        </div>
+        <div class="pulse-grid" style="margin-top:10px">
+          <button type="button" class="pulse-pad" data-pad="0">Coral</button>
+          <button type="button" class="pulse-pad" data-pad="1">Sage</button>
+          <button type="button" class="pulse-pad" data-pad="2">Amber</button>
+          <button type="button" class="pulse-pad" data-pad="3">Sky</button>
+        </div>
+      `;
 
-    const statusEl = body.querySelector('#mp-status');
-    const roundEl = body.querySelector('#mp-round');
-    const pads = Array.from(body.querySelectorAll<HTMLButtonElement>('.pulse-pad'));
+      const statusEl = body.querySelector('#mp-status');
+      const roundEl = body.querySelector('#mp-round');
+      const pads = Array.from(body.querySelectorAll<HTMLButtonElement>('.pulse-pad'));
 
-    const flashPad = (index: number, ms = 320): void => {
-      const pad = pads[index];
-      if (!pad) return;
-      pad.classList.add('lit');
-      soundEngine.playPadNote(index);
-      const t = window.setTimeout(() => pad.classList.remove('lit'), ms);
-      this.memoryTimers.push(t);
-    };
-
-    const playSequence = (): void => {
-      const seq = engine.startNextRound();
-      if (roundEl) roundEl.textContent = String(seq.length);
-      if (statusEl) statusEl.textContent = 'Watch the pattern...';
-
-      seq.forEach((padIdx, step) => {
-        const t = window.setTimeout(() => flashPad(padIdx, 320), 420 + step * 520);
+      const flashPad = (index: number, ms = 320): void => {
+        const pad = pads[index];
+        if (!pad) return;
+        pad.classList.add('lit');
+        soundEngine.playPadNote(index);
+        const t = window.setTimeout(() => pad.classList.remove('lit'), ms);
         this.memoryTimers.push(t);
+      };
+
+      const playSequence = (): void => {
+        const seq = engine.startNextRound();
+        if (roundEl) roundEl.textContent = String(seq.length);
+        if (statusEl) statusEl.textContent = 'Watch the pattern...';
+
+        seq.forEach((padIdx, step) => {
+          const t = window.setTimeout(() => flashPad(padIdx, 320), 420 + step * 520);
+          this.memoryTimers.push(t);
+        });
+
+        const readyTimer = window.setTimeout(
+          () => {
+            engine.beginInput();
+            if (statusEl) statusEl.textContent = 'Your turn! Echo it.';
+          },
+          480 + seq.length * 520
+        );
+        this.memoryTimers.push(readyTimer);
+      };
+
+      pads.forEach((pad, idx) => {
+        pad.addEventListener('click', () => {
+          const outcome = engine.submitPad(idx);
+          if (outcome === 'ignored') return;
+
+          if (outcome === 'wrong') {
+            soundEngine.playError();
+            const completed = engine.getCompletedRounds();
+            const res = recordMiniGameResult(this.state, 'memoryPulse', completed, Date.now());
+            this.applyActionResult(res.state, res.feedback);
+            this.playMode = 'menu';
+            this.closeSheet();
+            return;
+          }
+
+          flashPad(idx, 180);
+          if (outcome === 'round_complete') {
+            if (statusEl) statusEl.textContent = 'Nice! Next round...';
+            const nextTimer = window.setTimeout(() => playSequence(), 650);
+            this.memoryTimers.push(nextTimer);
+          }
+        });
       });
 
-      const readyTimer = window.setTimeout(
-        () => {
-          engine.beginInput();
-          if (statusEl) statusEl.textContent = 'Your turn! Echo it.';
-        },
-        480 + seq.length * 520
-      );
-      this.memoryTimers.push(readyTimer);
-    };
+      playSequence();
+      return;
+    }
 
-    pads.forEach((pad, idx) => {
-      pad.addEventListener('click', () => {
-        const outcome = engine.submitPad(idx);
-        if (outcome === 'ignored') return;
+    // Tabbed Play hub: Arcade | Explore | Friends
+    body.innerHTML = `
+      <div class="sheet-tabs" role="tablist">
+        <button type="button" class="sheet-tab ${this.playTab === 'arcade' ? 'active' : ''}" data-ptab="arcade">Arcade</button>
+        <button type="button" class="sheet-tab ${this.playTab === 'explore' ? 'active' : ''}" data-ptab="explore">Explore${this.state.pendingStory ? ' ✨' : ''}</button>
+        <button type="button" class="sheet-tab ${this.playTab === 'friends' ? 'active' : ''}" data-ptab="friends">Friends</button>
+      </div>
+      <div id="play-tab-body" style="margin-top:10px"></div>
+    `;
 
-        if (outcome === 'wrong') {
-          soundEngine.playError();
-          const completed = engine.getCompletedRounds();
-          const res = recordMiniGameResult(this.state, 'memoryPulse', completed, Date.now());
-          this.applyActionResult(res.state, res.feedback);
-          this.playMode = 'menu';
-          this.closeSheet();
-          return;
-        }
-
-        flashPad(idx, 180);
-        if (outcome === 'round_complete') {
-          if (statusEl) statusEl.textContent = 'Nice! Next round...';
-          const nextTimer = window.setTimeout(() => playSequence(), 650);
-          this.memoryTimers.push(nextTimer);
-        }
+    body.querySelectorAll<HTMLButtonElement>('[data-ptab]').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        soundEngine.playTap();
+        this.playTab = tab.dataset.ptab as PlayTab;
+        this.renderSheet();
       });
     });
 
-    playSequence();
+    const content = body.querySelector<HTMLElement>('#play-tab-body');
+    if (!content) return;
+
+    if (this.playTab === 'arcade') {
+      content.innerHTML = `
+        <div class="settings-group">
+          <button type="button" class="primary-btn" id="toss-ball-btn">
+            Toss Bouncy Ball into Sanctuary
+          </button>
+
+          <div class="item-grid">
+            <button type="button" class="item-card" id="start-starcatch-btn">
+              <div class="item-top">
+                <span class="item-name">Star Catch</span>
+                <span class="item-price">Best ${this.state.records.starCatchBest}</span>
+              </div>
+              <div class="item-desc">Slide to catch falling stars and dodge storm clouds.</div>
+              <div class="item-stats">Touch Drag · 28s Arcade</div>
+            </button>
+            <button type="button" class="item-card" id="start-memorypulse-btn">
+              <div class="item-top">
+                <span class="item-name">Memory Pulse</span>
+                <span class="item-price">Best R${this.state.records.memoryPulseBest}</span>
+              </div>
+              <div class="item-desc">Echo the glowing pentatonic chime sequence.</div>
+              <div class="item-stats">Audio + Visual Rhythm</div>
+            </button>
+          </div>
+        </div>
+      `;
+
+      content.querySelector('#toss-ball-btn')?.addEventListener('click', () => {
+        this.closeSheet();
+        this.renderer?.spawnToyBall();
+        this.showToast('Tossed the ball! Tap it to keep bouncing.');
+      });
+
+      content.querySelector('#start-starcatch-btn')?.addEventListener('click', () => {
+        soundEngine.playTap();
+        this.playMode = 'starCatch';
+        this.renderSheet();
+      });
+
+      content.querySelector('#start-memorypulse-btn')?.addEventListener('click', () => {
+        soundEngine.playTap();
+        this.playMode = 'memoryPulse';
+        this.renderSheet();
+      });
+      return;
+    }
+
+    if (this.playTab === 'explore') {
+      const activeExp = this.state.expedition;
+      const pending = this.state.pendingStory;
+
+      content.innerHTML = `
+        <div class="settings-group">
+          ${
+            pending
+              ? `<button type="button" class="primary-btn" id="open-pending-story-btn">
+                   ✨ Read ${escapeHtml(this.state.name)}'s Discovery Story!
+                 </button>`
+              : activeExp
+                ? `<div class="setting-row">
+                     <span>Exploring ${escapeHtml(DESTINATIONS.find((d) => d.id === activeExp.destinationId)?.name ?? '')}</span>
+                     <span class="mono-num">${formatCountdown(getExpeditionRemainingSec(activeExp, Date.now()))} left</span>
+                   </div>`
+                : `<div class="item-desc">Send ${escapeHtml(this.state.name)} on a timed trip to discover souvenirs, story choices, and rare recipe ingredients — even offline!</div>
+                   <div class="btn-row">
+                     ${EXPEDITION_DURATIONS_SEC.map(
+                       (t) => `
+                       <button type="button" class="secondary-btn ${this.selectedExpeditionSec === t.sec ? 'active' : ''}" data-exp-dur="${t.sec}">
+                         ${escapeHtml(t.label)}
+                       </button>
+                     `
+                     ).join('')}
+                   </div>`
+          }
+
+          <div class="item-grid">
+            ${DESTINATIONS.map((dest) => {
+              const foundCount = dest.souvenirIds.filter((id) =>
+                this.state.codex.discoveredSouvenirs.includes(id)
+              ).length;
+              const ing = INGREDIENTS.find((i) => i.id === dest.primaryIngredient);
+              return `
+                <button type="button" class="item-card" data-exp-dest="${dest.id}" ${activeExp || pending ? 'disabled' : ''}>
+                  <div class="item-top">
+                    <span class="item-name">${dest.emoji} ${escapeHtml(dest.name)}</span>
+                    <span class="item-price">${foundCount}/3</span>
+                  </div>
+                  <div class="item-desc">${escapeHtml(dest.tagline)}</div>
+                  <div class="item-stats">Finds ${ing?.emoji ?? ''} ${escapeHtml(ing?.name ?? '')}</div>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+
+      content.querySelector('#open-pending-story-btn')?.addEventListener('click', () => {
+        soundEngine.playTap();
+        this.openSheet('story');
+      });
+
+      content.querySelectorAll<HTMLButtonElement>('[data-exp-dur]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.selectedExpeditionSec = Number(btn.dataset.expDur);
+          soundEngine.playTap();
+          this.renderSheet();
+        });
+      });
+
+      content.querySelectorAll<HTMLButtonElement>('[data-exp-dest]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const destId = btn.dataset.expDest as DestinationId;
+          const { state, feedback } = launchExpedition(
+            this.state,
+            destId,
+            this.selectedExpeditionSec,
+            Date.now()
+          );
+          this.applyActionResult(state, feedback);
+          if (feedback.ok) this.closeSheet();
+        });
+      });
+      return;
+    }
+
+    // Friends / Serverless Nova Pass Playdates
+    const myPass = encodeNovaPass(this.state);
+    content.innerHTML = `
+      <div class="settings-group">
+        <div class="pass-box">
+          <div class="item-top">
+            <span class="item-name">Your Nova Pass</span>
+            <button type="button" class="secondary-btn" id="copy-nova-pass-btn" style="padding:5px 10px; font-size:0.72rem">Copy Code</button>
+          </div>
+          <div class="pass-code" id="my-nova-pass">${escapeHtml(myPass)}</div>
+        </div>
+
+        <form class="inline-form" id="invite-pass-form">
+          <input id="friend-pass-input" class="text-input" type="text" placeholder="Paste friend's NOVA:... pass" aria-label="Friend Nova Pass code" />
+          <button type="submit" class="primary-btn" style="padding:8px 13px; font-size:0.78rem">Invite</button>
+        </form>
+
+        <div class="item-name" style="margin-top:4px">Sanctuary Neighbors (1-Tap Playdate)</div>
+        <div class="item-grid">
+          ${NEIGHBOR_FRIENDS.map(
+            (n, idx) => `
+            <button type="button" class="item-card" data-invite-neighbor="${idx}">
+              <div class="item-top">
+                <span class="item-name">${escapeHtml(n.name)}</span>
+                <span class="item-price">${escapeHtml(SPECIES_CATALOG[n.species].name)}</span>
+              </div>
+              <div class="item-desc">${escapeHtml(n.tagline)}</div>
+              <div class="item-stats">+10 Coins · Duo Snapshot</div>
+            </button>
+          `
+          ).join('')}
+        </div>
+      </div>
+    `;
+
+    content.querySelector('#copy-nova-pass-btn')?.addEventListener('click', () => {
+      if (navigator.clipboard?.writeText) {
+        void navigator.clipboard.writeText(myPass);
+      }
+      soundEngine.playTap();
+      this.showToast('Nova Pass copied — share it with a friend!');
+    });
+
+    content.querySelector<HTMLFormElement>('#invite-pass-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = content.querySelector<HTMLInputElement>('#friend-pass-input');
+      const visitor = decodeNovaPass(input?.value ?? '');
+      if (!visitor) {
+        soundEngine.playError();
+        this.showToast('Invalid Nova Pass code (starts with NOVA:).');
+        return;
+      }
+      this.invitePlaydateVisitor(visitor);
+    });
+
+    content.querySelectorAll<HTMLButtonElement>('[data-invite-neighbor]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const visitor = NEIGHBOR_FRIENDS[Number(btn.dataset.inviteNeighbor)];
+        if (visitor) this.invitePlaydateVisitor(visitor);
+      });
+    });
   }
 
   private renderFocusSheet(body: HTMLElement): void {
+    body.innerHTML = `
+      <div class="sheet-tabs" role="tablist">
+        <button type="button" class="sheet-tab ${this.focusTab === 'focus' ? 'active' : ''}" data-ftab="focus">Focus & Breath</button>
+        <button type="button" class="sheet-tab ${this.focusTab === 'habits' ? 'active' : ''}" data-ftab="habits">Daily Habits</button>
+      </div>
+      <div id="focus-tab-body" style="margin-top:10px"></div>
+    `;
+
+    body.querySelectorAll<HTMLButtonElement>('[data-ftab]').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        soundEngine.playTap();
+        this.focusTab = tab.dataset.ftab as FocusTab;
+        this.renderSheet();
+      });
+    });
+
+    const content = body.querySelector<HTMLElement>('#focus-tab-body');
+    if (!content) return;
+
+    if (this.focusTab === 'habits') {
+      const todayKey = getLocalDateKey(Date.now());
+      const todayMood = this.state.moodHistory.find((m) => m.date === todayKey)?.mood ?? null;
+
+      content.innerHTML = `
+        <div class="settings-group">
+          <div class="item-top">
+            <span class="item-name">How are you feeling today?</span>
+            <div class="mood-mosaic" aria-label="7-day mood history">
+              ${this.state.moodHistory
+                .slice(0, 7)
+                .map((entry) => {
+                  const def = USER_MOODS.find((u) => u.id === entry.mood);
+                  return `<span class="mood-dot" title="${entry.date}: ${def?.label ?? ''}">${def?.emoji ?? '•'}</span>`;
+                })
+                .join('')}
+            </div>
+          </div>
+
+          <div class="mood-row">
+            ${USER_MOODS.map(
+              (m) => `
+              <button type="button" class="mood-btn ${todayMood === m.id ? 'active' : ''}" data-user-mood="${m.id}">
+                <span class="mood-emoji">${m.emoji}</span>
+                <span>${escapeHtml(m.label)}</span>
+              </button>
+            `
+            ).join('')}
+          </div>
+
+          <div class="item-name" style="margin-top:4px">Daily Micro-Goals (+8c & +8 XP each)</div>
+          ${this.state.dailyGoals
+            .map(
+              (g) => `
+            <button type="button" class="goal-row ${g.completed ? 'done' : ''}" data-toggle-goal="${escapeHtml(g.id)}">
+              <span class="goal-check">${g.completed ? '✓' : ''}</span>
+              <span class="goal-text">${escapeHtml(g.text)}</span>
+            </button>
+          `
+            )
+            .join('')}
+
+          ${
+            this.state.dailyGoals.length < 6
+              ? `<form class="inline-form" id="add-goal-form">
+                   <input id="custom-goal-input" class="text-input" type="text" maxlength="48" placeholder="Add a personal micro-habit..." aria-label="New daily habit" />
+                   <button type="submit" class="secondary-btn">Add</button>
+                 </form>`
+              : ''
+          }
+        </div>
+      `;
+
+      content.querySelectorAll<HTMLButtonElement>('[data-user-mood]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const { state, feedback } = logUserMoodAction(
+            this.state,
+            btn.dataset.userMood as UserMoodId,
+            Date.now()
+          );
+          this.applyActionResult(state, feedback);
+          this.renderSheet();
+        });
+      });
+
+      content.querySelectorAll<HTMLButtonElement>('[data-toggle-goal]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const { state, feedback } = toggleDailyGoalAction(
+            this.state,
+            btn.dataset.toggleGoal ?? '',
+            Date.now()
+          );
+          this.applyActionResult(state, feedback);
+          this.renderSheet();
+        });
+      });
+
+      content.querySelector<HTMLFormElement>('#add-goal-form')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const input = content.querySelector<HTMLInputElement>('#custom-goal-input');
+        const next = addDailyGoalAction(this.state, input?.value ?? '', Date.now());
+        if (next !== this.state) {
+          this.state = next;
+          saveState(this.state);
+          soundEngine.playTap();
+          this.renderSheet();
+        }
+      });
+      return;
+    }
+
     const snap = this.focusEngine.getSnapshot();
     const ambient = this.state.settings.ambientSound;
 
-    body.innerHTML = `
+    content.innerHTML = `
       <div class="settings-group">
         <p class="item-desc" style="margin:0">
-          Work or study alongside ${escapeHtml(this.state.name)}. Your companion puts on studio headphones and rewards you with Nova Coins & XP when the timer completes.
+          Work, study, or unwind alongside ${escapeHtml(this.state.name)}. Earn Nova Coins & XP when your session finishes.
         </p>
 
-        <div class="item-name">Start Focus Session</div>
+        <button type="button" class="primary-btn" id="start-breathing-btn">
+          🫧 Start 60s Guided 4-4-4 Breathing
+        </button>
+
+        <div class="item-name" style="margin-top:2px">Cozy Focus Timer</div>
         <div class="btn-row">
           ${FOCUS_PRESETS_MIN.map(
             (mins) => `
@@ -1061,7 +1665,11 @@ export class TamaNovaApp {
       </div>
     `;
 
-    body.querySelectorAll<HTMLButtonElement>('[data-focus-min]').forEach((btn) => {
+    content.querySelector('#start-breathing-btn')?.addEventListener('click', () => {
+      this.startBreathingSession();
+    });
+
+    content.querySelectorAll<HTMLButtonElement>('[data-focus-min]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const mins = Number(btn.dataset.focusMin);
         this.focusEngine.start(mins);
@@ -1073,7 +1681,7 @@ export class TamaNovaApp {
       });
     });
 
-    body.querySelector('#sheet-stop-focus')?.addEventListener('click', () => {
+    content.querySelector('#sheet-stop-focus')?.addEventListener('click', () => {
       this.focusEngine.cancel();
       this.renderer?.setFocusMode(false);
       soundEngine.playTap();
@@ -1081,7 +1689,7 @@ export class TamaNovaApp {
       this.renderSheet();
     });
 
-    body.querySelectorAll<HTMLButtonElement>('[data-ambient]').forEach((btn) => {
+    content.querySelectorAll<HTMLButtonElement>('[data-ambient]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const mode = btn.dataset.ambient as AmbientSoundId;
         this.state = {
@@ -1099,8 +1707,9 @@ export class TamaNovaApp {
   private renderStudioSheet(body: HTMLElement): void {
     body.innerHTML = `
       <div class="sheet-tabs" role="tablist">
-        <button type="button" class="sheet-tab ${this.studioTab === 'rooms' ? 'active' : ''}" data-stab="rooms">Sanctuaries</button>
-        <button type="button" class="sheet-tab ${this.studioTab === 'wardrobe' ? 'active' : ''}" data-stab="wardrobe">Wardrobe</button>
+        <button type="button" class="sheet-tab ${this.studioTab === 'rooms' ? 'active' : ''}" data-stab="rooms">Rooms</button>
+        <button type="button" class="sheet-tab ${this.studioTab === 'wardrobe' ? 'active' : ''}" data-stab="wardrobe">Style</button>
+        <button type="button" class="sheet-tab ${this.studioTab === 'codex' ? 'active' : ''}" data-stab="codex">Codex</button>
         <button type="button" class="sheet-tab ${this.studioTab === 'journal' ? 'active' : ''}" data-stab="journal">Journal</button>
       </div>
       <div id="studio-tab-body" style="margin-top:10px"></div>
@@ -1136,8 +1745,25 @@ export class TamaNovaApp {
             }).join('')}
           </div>
 
+          <div class="item-name" style="margin-top:4px">Interactive Sanctuary Props (${this.state.activeProps.length}/2 placed)</div>
+          <div class="item-grid">
+            ${PROPS.map((p) => {
+              const owned = this.state.unlockedProps.includes(p.id);
+              const placed = this.state.activeProps.includes(p.id);
+              return `
+                <button type="button" class="item-card ${placed ? 'equipped' : ''}" data-prop="${p.id}">
+                  <div class="item-top">
+                    <span class="item-name">${p.emoji} ${escapeHtml(p.name)}</span>
+                    <span class="item-price">${placed ? 'PLACED' : owned ? 'PLACE' : `${p.cost}c`}</span>
+                  </div>
+                  <div class="item-desc">${escapeHtml(p.description)}</div>
+                </button>
+              `;
+            }).join('')}
+          </div>
+
           <button type="button" class="primary-btn" id="studio-snapshot-btn">
-            ${ICONS.camera} Capture Studio Snapshot Postcard
+            ${ICONS.camera} ${this.activeVisitor ? `Capture Duo Snapshot (${this.state.name} & ${this.activeVisitor.name})` : 'Capture Studio Snapshot Postcard'}
           </button>
         </div>
       `;
@@ -1154,6 +1780,18 @@ export class TamaNovaApp {
         });
       });
 
+      content.querySelectorAll<HTMLButtonElement>('[data-prop]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const { state, feedback } = toggleOrBuyProp(
+            this.state,
+            btn.dataset.prop as PropId,
+            Date.now()
+          );
+          this.applyActionResult(state, feedback);
+          this.renderSheet();
+        });
+      });
+
       content.querySelector('#studio-snapshot-btn')?.addEventListener('click', () => {
         void this.handleShareSnapshot();
       });
@@ -1162,20 +1800,28 @@ export class TamaNovaApp {
 
     if (this.studioTab === 'wardrobe') {
       content.innerHTML = `
-        <div class="item-grid">
-          ${ACCESSORIES.map((a) => {
-            const owned = this.state.unlockedAccessories.includes(a.id);
-            const active = this.state.activeAccessory === a.id;
-            return `
-              <button type="button" class="item-card ${active ? 'equipped' : ''}" data-acc="${a.id}">
-                <div class="item-top">
-                  <span class="item-name">${escapeHtml(a.name)}</span>
-                  <span class="item-price">${active ? 'WORN' : owned ? 'OWNED' : `${a.cost}c`}</span>
-                </div>
-                <div class="item-desc">${escapeHtml(a.description)}</div>
-              </button>
-            `;
-          }).join('')}
+        <div class="settings-group">
+          <div class="item-grid">
+            ${ACCESSORIES.map((a) => {
+              const owned = this.state.unlockedAccessories.includes(a.id);
+              const active = this.state.activeAccessory === a.id;
+              return `
+                <button type="button" class="item-card ${active ? 'equipped' : ''}" data-acc="${a.id}">
+                  <div class="item-top">
+                    <span class="item-name">${escapeHtml(a.name)}</span>
+                    <span class="item-price">${active ? 'WORN' : owned ? 'OWNED' : `${a.cost}c`}</span>
+                  </div>
+                  <div class="item-desc">${escapeHtml(a.description)}</div>
+                </button>
+              `;
+            }).join('')}
+          </div>
+
+          <div class="item-name" style="margin-top:4px">Secret Gift Code</div>
+          <form class="inline-form" id="secret-code-form">
+            <input id="secret-code-input" class="text-input" type="text" maxlength="18" placeholder="Try NOVA2026..." aria-label="Secret gift code" />
+            <button type="submit" class="secondary-btn">Redeem</button>
+          </form>
         </div>
       `;
 
@@ -1188,6 +1834,89 @@ export class TamaNovaApp {
           );
           this.applyActionResult(state, feedback);
           this.renderSheet();
+        });
+      });
+
+      content
+        .querySelector<HTMLFormElement>('#secret-code-form')
+        ?.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const input = content.querySelector<HTMLInputElement>('#secret-code-input');
+          const { state, feedback } = redeemSecretCode(this.state, input?.value ?? '', Date.now());
+          this.applyActionResult(state, feedback);
+          if (feedback.ok) this.renderSheet();
+        });
+      return;
+    }
+
+    if (this.studioTab === 'codex') {
+      const speciesList = Object.values(SPECIES_CATALOG);
+      const discoveredSpecies = this.state.codex.discoveredSpecies;
+      const discoveredSouvenirs = this.state.codex.discoveredSouvenirs;
+
+      content.innerHTML = `
+        <div class="settings-group">
+          <div class="item-top">
+            <span class="item-name">Species Codex</span>
+            <span class="item-price">${discoveredSpecies.length}/${speciesList.length}</span>
+          </div>
+          <div class="codex-grid">
+            ${speciesList
+              .map((sp) => {
+                const seen = discoveredSpecies.includes(sp.id);
+                return `
+                  <button type="button" class="codex-tile ${seen ? '' : 'locked'}" data-codex-species="${sp.id}" title="${escapeHtml(sp.unlockHint)}">
+                    <img src="${sp.spritePath}" alt="${seen ? escapeHtml(sp.name) : 'Undiscovered species'}" loading="lazy" />
+                    <span class="codex-name">${seen ? escapeHtml(sp.name) : '???'}</span>
+                  </button>
+                `;
+              })
+              .join('')}
+          </div>
+
+          <div class="item-top" style="margin-top:4px">
+            <span class="item-name">Expedition Souvenirs</span>
+            <span class="item-price">${discoveredSouvenirs.length}/${SOUVENIRS.length}</span>
+          </div>
+          <div class="souvenir-grid">
+            ${SOUVENIRS.map((s) => {
+              const found = discoveredSouvenirs.includes(s.id);
+              return `
+                <div class="souvenir-card ${found ? '' : 'locked'}" title="${escapeHtml(s.description)}">
+                  <span class="souvenir-emoji">${found ? s.emoji : '❔'}</span>
+                  <span>${found ? escapeHtml(s.name) : 'Unknown'}</span>
+                </div>
+              `;
+            }).join('')}
+          </div>
+
+          <div class="item-name" style="margin-top:4px">Hall of Memories (${this.state.codex.pastCompanions.length})</div>
+          ${
+            this.state.codex.pastCompanions.length === 0
+              ? `<div class="item-desc">Retired companions from previous Solar Eggs will be remembered here forever.</div>`
+              : `<div class="journal-list">
+                   ${this.state.codex.pastCompanions
+                     .map(
+                       (past) => `
+                       <div class="journal-row">
+                         <span><strong>${escapeHtml(past.name)}</strong> · ${escapeHtml(SPECIES_CATALOG[past.species].name)} (LV ${past.level})</span>
+                         <span class="trait-pill">${past.trait}</span>
+                       </div>
+                     `
+                     )
+                     .join('')}
+                 </div>`
+          }
+        </div>
+      `;
+
+      content.querySelectorAll<HTMLButtonElement>('[data-codex-species]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const sp = SPECIES_CATALOG[btn.dataset.codexSpecies as SpeciesId];
+          if (sp) {
+            soundEngine.playTap();
+            this.showToast(`${sp.name}: ${sp.unlockHint}`);
+          }
         });
       });
       return;
@@ -1233,13 +1962,15 @@ export class TamaNovaApp {
 
   private async handleShareSnapshot(): Promise<void> {
     soundEngine.playTap();
-    const blob = await renderStudioSnapshotBlob(this.state);
+    const blob = await renderStudioSnapshotBlob(this.state, this.activeVisitor);
     if (!blob) {
       this.showToast('Could not generate Studio Snapshot.');
       return;
     }
 
-    const fileName = `tamanova-${this.state.name.toLowerCase()}.png`;
+    const fileName = this.activeVisitor
+      ? `tamanova-${this.state.name.toLowerCase()}-${this.activeVisitor.name.toLowerCase()}.png`
+      : `tamanova-${this.state.name.toLowerCase()}.png`;
     const file = new File([blob], fileName, { type: 'image/png' });
 
     if (
@@ -1250,8 +1981,12 @@ export class TamaNovaApp {
     ) {
       try {
         await navigator.share({
-          title: `${this.state.name} · TamaNova`,
-          text: `Meet ${this.state.name} (${SPECIES_CATALOG[this.state.species].name}) in TamaNova!`,
+          title: this.activeVisitor
+            ? `${this.state.name} & ${this.activeVisitor.name} · TamaNova`
+            : `${this.state.name} · TamaNova`,
+          text: this.activeVisitor
+            ? `${this.state.name} & ${this.activeVisitor.name} hanging out in TamaNova!`
+            : `Meet ${this.state.name} (${SPECIES_CATALOG[this.state.species].name}) in TamaNova!`,
           files: [file],
         });
         this.showToast('Shared Studio Snapshot!');
@@ -1267,7 +2002,9 @@ export class TamaNovaApp {
     a.download = fileName;
     a.click();
     URL.revokeObjectURL(url);
-    this.showToast('Studio Snapshot saved as PNG!');
+    this.showToast(
+      this.activeVisitor ? 'Duo Playdate Snapshot saved as PNG!' : 'Studio Snapshot saved as PNG!'
+    );
   }
 
   private renderSettingsSheet(body: HTMLElement): void {
@@ -1441,19 +2178,21 @@ export class TamaNovaApp {
 
     body.querySelector('#reset-egg-btn')?.addEventListener('click', () => {
       const confirmed = window.confirm(
-        `Start fresh with a brand new Solar Egg? Your current companion (${this.state.name}) will be replaced.`
+        `Raise a brand new Solar Egg? ${this.state.name} will be remembered in your Hall of Memories, and your Codex, Coins, Rooms, Style & Props are preserved!`
       );
       if (!confirmed) return;
       this.focusEngine.cancel();
+      this.stopBreathingSession();
+      this.endPlaydate(false);
       this.renderer?.setFocusMode(false);
-      this.state = createInitialState('Nova', Date.now());
+      this.state = startNewEggPreservingCodex(this.state, 'Nova', Date.now());
       this.applySettingsToEnvironment();
       saveState(this.state);
       this.renderer?.setState(this.state);
       this.syncUI();
       this.closeSheet();
       soundEngine.playFanfare();
-      this.showToast('A brand new Solar Egg has arrived!');
+      this.showToast('A brand new Solar Egg has arrived — Codex preserved!');
     });
   }
 

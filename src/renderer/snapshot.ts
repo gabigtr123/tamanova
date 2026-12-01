@@ -1,13 +1,16 @@
 import { ROOM_THEMES, SPECIES_CATALOG } from '../engine/catalog';
 import { derivePersonalityTraits } from '../engine/simulation';
-import type { CompanionState } from '../engine/types';
+import type { CompanionState, PlaydateVisitor } from '../engine/types';
 import { getLoadedRoomBackdrop } from './habitat';
 import { drawCompanionSprite } from './sprites';
 
 /**
- * Generates a minimalist 1080x1350 Studio Postcard image using the active 3D diorama room & companion.
+ * Generates a minimalist 1080x1350 Studio Postcard image using the active 3D diorama room & companion(s).
  */
-export async function renderStudioSnapshotBlob(state: CompanionState): Promise<Blob | null> {
+export async function renderStudioSnapshotBlob(
+  state: CompanionState,
+  visitor?: PlaydateVisitor | null
+): Promise<Blob | null> {
   const canvas = document.createElement('canvas');
   canvas.width = 1080;
   canvas.height = 1350;
@@ -46,37 +49,69 @@ export async function renderStudioSnapshotBlob(state: CompanionState): Promise<B
     ctx.fillRect(fx, fy, fw, fh);
   }
 
-  // Draw crisp 3D clay companion grounded on the sanctuary rug
-  drawCompanionSprite(ctx, 540, fy + fh - 110, 450, {
-    species: state.species,
-    mood: 'happy',
-    accessory: state.activeAccessory,
-    timeSec: 0,
-    eggWarmth: state.eggWarmth,
-    tiltAngle: 0,
-    bounceY: 0,
-    squashX: 1,
-    squashY: 1,
-    eatingPhase: 0,
-    facing: 1,
-  });
+  if (visitor) {
+    // Draw both 3D clay companions side-by-side on the sanctuary rug
+    drawCompanionSprite(ctx, 390, fy + fh - 110, 390, {
+      species: state.species,
+      mood: 'happy',
+      accessory: state.activeAccessory,
+      timeSec: 0,
+      eggWarmth: state.eggWarmth,
+      tiltAngle: 0,
+      bounceY: 0,
+      squashX: 1,
+      squashY: 1,
+      eatingPhase: 0,
+      facing: 1,
+    });
+    drawCompanionSprite(ctx, 690, fy + fh - 110, 390, {
+      species: visitor.species,
+      mood: 'happy',
+      accessory: visitor.accessory,
+      timeSec: 0.9,
+      eggWarmth: 100,
+      tiltAngle: 0,
+      bounceY: 0,
+      squashX: 1,
+      squashY: 1,
+      eatingPhase: 0,
+      facing: -1,
+    });
+  } else {
+    // Draw crisp 3D clay companion grounded on the sanctuary rug
+    drawCompanionSprite(ctx, 540, fy + fh - 110, 450, {
+      species: state.species,
+      mood: 'happy',
+      accessory: state.activeAccessory,
+      timeSec: 0,
+      eggWarmth: state.eggWarmth,
+      tiltAngle: 0,
+      bounceY: 0,
+      squashX: 1,
+      squashY: 1,
+      eatingPhase: 0,
+      facing: 1,
+    });
+  }
   ctx.restore();
 
   // Editorial typography footer
   ctx.fillStyle = '#1E2421';
-  ctx.font = '700 64px "Space Grotesk", system-ui, sans-serif';
+  ctx.font = '700 62px "Space Grotesk", system-ui, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText(state.name, 540, 1042);
+  const heading = visitor ? `${state.name} & ${visitor.name}` : state.name;
+  ctx.fillText(heading, 540, 1042);
 
   ctx.fillStyle = '#5E6560';
   ctx.font = '500 30px "Plus Jakarta Sans", system-ui, sans-serif';
-  ctx.fillText(
-    `${speciesMeta.name}  •  LV ${state.level}  •  ${roomMeta?.name ?? 'Sanctuary'}`,
-    540,
-    1100
-  );
+  const subline = visitor
+    ? `Playdate at ${roomMeta?.name ?? 'Sanctuary'}  •  ${speciesMeta.name} & ${SPECIES_CATALOG[visitor.species].name}`
+    : `${speciesMeta.name}  •  LV ${state.level}  •  ${roomMeta?.name ?? 'Sanctuary'}`;
+  ctx.fillText(subline, 540, 1100);
 
-  const pillLine = `${traits.join('  ·  ')}  ·  ${state.streak.current}d Streak`;
+  const pillLine = visitor
+    ? `NOVA PLAYDATE  ·  ${state.codex.totalPlaydates} VISITS  ·  ${state.streak.current}D STREAK`
+    : `${traits.join('  ·  ')}  ·  ${state.streak.current}d Streak`;
   ctx.fillStyle = '#E86A4A';
   ctx.font = '600 26px "JetBrains Mono", monospace';
   ctx.fillText(pillLine.toUpperCase(), 540, 1166);

@@ -2,6 +2,9 @@ import type {
   AccessoryItem,
   AchievementDef,
   FoodItem,
+  IngredientItem,
+  PropItem,
+  RecipeItem,
   RoomThemeItem,
   SpeciesId,
   SpeciesMeta,
@@ -58,6 +61,125 @@ export const FOODS: readonly FoodItem[] = [
   },
 ] as const;
 
+export const INGREDIENTS: readonly IngredientItem[] = [
+  { id: 'starberry', name: 'Starberry', emoji: '🫐' },
+  { id: 'matchaleaf', name: 'Matcha Leaf', emoji: '🍃' },
+  { id: 'honeydew', name: 'Cloud Honey', emoji: '🍯' },
+  { id: 'truffle', name: 'Cedar Truffle', emoji: '🍄' },
+] as const;
+
+export const RECIPES: readonly RecipeItem[] = [
+  {
+    id: 'parfait',
+    name: 'Berry Matcha Parfait',
+    emoji: '🍨',
+    ingredients: ['starberry', 'matchaleaf'],
+    hunger: 38,
+    happiness: 38,
+    energy: 18,
+    health: 10,
+    xp: 22,
+    description: 'Layered cream, ceremonial matcha & glowing berries.',
+  },
+  {
+    id: 'golden_ramen',
+    name: 'Golden Truffle Ramen',
+    emoji: '🍲',
+    ingredients: ['truffle', 'matchaleaf'],
+    hunger: 65,
+    happiness: 26,
+    energy: 22,
+    health: 18,
+    xp: 26,
+    description: 'Rich woodland broth that restores hunger & health.',
+  },
+  {
+    id: 'star_mochi',
+    name: 'Starlight Mochi',
+    emoji: '🍡',
+    ingredients: ['starberry', 'honeydew'],
+    hunger: 34,
+    happiness: 48,
+    energy: 20,
+    health: 12,
+    xp: 24,
+    description: 'Soft glazed mochi infused with starlight honey.',
+  },
+  {
+    id: 'blossom_tea',
+    name: 'Honey Cedar Elixir',
+    emoji: '🫖',
+    ingredients: ['honeydew', 'truffle'],
+    hunger: 25,
+    happiness: 30,
+    energy: 48,
+    health: 24,
+    xp: 24,
+    description: 'Aromatic tonic for instant energy & calm vitality.',
+  },
+] as const;
+
+export const PROPS: readonly PropItem[] = [
+  {
+    id: 'turntable',
+    name: 'Vinyl Turntable',
+    emoji: '🎵',
+    cost: 40,
+    description: 'Plays warm lo-fi notes when tapped in the sanctuary.',
+    xRatio: 0.19,
+  },
+  {
+    id: 'teaset',
+    name: 'Matcha Tea Tray',
+    emoji: '🍵',
+    cost: 35,
+    description: 'Steaming ceramic teapot for cozy afternoon rituals.',
+    xRatio: 0.82,
+  },
+  {
+    id: 'cushion',
+    name: 'Star Floor Cushion',
+    emoji: '🛋️',
+    cost: 30,
+    description: 'Plush linen cushion for extra bounce & comfort.',
+    xRatio: 0.24,
+  },
+  {
+    id: 'lantern',
+    name: 'Warm Paper Lamp',
+    emoji: '🏮',
+    cost: 50,
+    description: 'Soft glowing lantern that bathes the corner in amber light.',
+    xRatio: 0.8,
+  },
+] as const;
+
+export const SECRET_CODES: Record<
+  string,
+  { coins: number; ingredient?: IngredientItem['id']; message: string }
+> = {
+  NOVA2026: {
+    coins: 50,
+    ingredient: 'starberry',
+    message: 'Welcome Gift! +50 Nova Coins & 1 Starberry.',
+  },
+  MOCHILOVE: {
+    coins: 35,
+    ingredient: 'honeydew',
+    message: 'Cozy Mochi Blessing! +35 Nova Coins & 1 Cloud Honey.',
+  },
+  STARLIGHT: {
+    coins: 40,
+    ingredient: 'matchaleaf',
+    message: 'Starlight Bonus! +40 Nova Coins & 1 Matcha Leaf.',
+  },
+  ZENFLOW: {
+    coins: 40,
+    ingredient: 'truffle',
+    message: 'Flow State Gift! +40 Nova Coins & 1 Cedar Truffle.',
+  },
+};
+
 export const ROOM_THEMES: readonly RoomThemeItem[] = [
   {
     id: 'studio',
@@ -70,7 +192,7 @@ export const ROOM_THEMES: readonly RoomThemeItem[] = [
     id: 'sakura',
     name: 'Sakura Terrace',
     cost: 45,
-    description: 'Minimal linen arch with soft drifting blossom petals.',
+    description: 'Japanese wood shoji window with drifting blossom petals & floor lantern.',
     accent: '#E07A9A',
   },
   {
@@ -84,48 +206,23 @@ export const ROOM_THEMES: readonly RoomThemeItem[] = [
     id: 'terrarium',
     name: 'Botanical Glasshouse',
     cost: 80,
-    description: 'Sun-dappled glass atrium with lush fronds & firefly bokeh.',
+    description: 'Serene eucalyptus-sage plaster atrium with warm botanical light.',
     accent: '#4E9A6F',
   },
 ] as const;
 
 export const ACCESSORIES: readonly AccessoryItem[] = [
-  {
-    id: 'none',
-    name: 'Natural',
-    cost: 0,
-    description: 'Clean studio look with no accessory.',
-  },
-  {
-    id: 'scarf',
-    name: 'Cozy Scarf',
-    cost: 25,
-    description: 'Soft knit terracotta scarf.',
-  },
+  { id: 'none', name: 'Natural', cost: 0, description: 'Clean studio look with no accessory.' },
+  { id: 'scarf', name: 'Cozy Scarf', cost: 25, description: 'Soft knit terracotta scarf.' },
   {
     id: 'headphones',
     name: 'Studio Cans',
     cost: 40,
     description: 'Minimalist wireless headphones.',
   },
-  {
-    id: 'shades',
-    name: 'Amber Shades',
-    cost: 45,
-    description: 'Warm tinted pocket sunglasses.',
-  },
-  {
-    id: 'crown',
-    name: 'Nova Crown',
-    cost: 70,
-    description: 'Brushed-gold minimalist crown.',
-  },
-  {
-    id: 'halo',
-    name: 'Starlight Halo',
-    cost: 90,
-    description: 'Floating golden orbit halo.',
-  },
+  { id: 'shades', name: 'Amber Shades', cost: 45, description: 'Warm tinted pocket sunglasses.' },
+  { id: 'crown', name: 'Nova Crown', cost: 70, description: 'Brushed-gold minimalist crown.' },
+  { id: 'halo', name: 'Starlight Halo', cost: 90, description: 'Floating golden orbit halo.' },
 ] as const;
 
 export const SPECIES_CATALOG: Record<SpeciesId, SpeciesMeta> = {
@@ -134,6 +231,7 @@ export const SPECIES_CATALOG: Record<SpeciesId, SpeciesMeta> = {
     name: 'Solar Egg',
     stage: 'egg',
     tagline: 'Warm ceramic shell humming with starlight. Tap to hatch.',
+    unlockHint: 'Starting form of every new sanctuary journey.',
     primaryColor: '#FFF7EC',
     secondaryColor: '#F1C6A8',
     accentColor: '#E86A4A',
@@ -144,6 +242,7 @@ export const SPECIES_CATALOG: Record<SpeciesId, SpeciesMeta> = {
     name: 'Sproutling',
     stage: 'baby',
     tagline: 'Curious little mochi spirit with a glowing leaf sprout.',
+    unlockHint: 'Hatch your Solar Egg by tapping it to 100% warmth.',
     primaryColor: '#F6E6D4',
     secondaryColor: '#E88363',
     accentColor: '#F2C14E',
@@ -154,6 +253,7 @@ export const SPECIES_CATALOG: Record<SpeciesId, SpeciesMeta> = {
     name: 'Kitspark',
     stage: 'teen',
     tagline: 'Lively fox-kitten adventurer full of bounce and curiosity.',
+    unlockHint: 'Reach 45 XP with high Play & Arcade activity.',
     primaryColor: '#F39B6D',
     secondaryColor: '#FFF1DE',
     accentColor: '#F5C451',
@@ -164,6 +264,7 @@ export const SPECIES_CATALOG: Record<SpeciesId, SpeciesMeta> = {
     name: 'Puffkin',
     stage: 'teen',
     tagline: 'Gentle cloud-soft bear who adores naps and quiet moments.',
+    unlockHint: 'Reach 45 XP with cozy Rest, Focus, & Treat care.',
     primaryColor: '#EDE6DB',
     secondaryColor: '#D6B99E',
     accentColor: '#76B08E',
@@ -174,6 +275,7 @@ export const SPECIES_CATALOG: Record<SpeciesId, SpeciesMeta> = {
     name: 'Solis Fox',
     stage: 'adult',
     tagline: 'Radiant sun-fox evolved from balanced, loving care.',
+    unlockHint: 'Reach 140 XP with balanced Play, Comfort, Cleanliness & ≥85 Health.',
     primaryColor: '#E87A56',
     secondaryColor: '#FFF3E2',
     accentColor: '#F4C44E',
@@ -184,6 +286,7 @@ export const SPECIES_CATALOG: Record<SpeciesId, SpeciesMeta> = {
     name: 'Volt Lynx',
     stage: 'adult',
     tagline: 'Playful electric lynx shaped by mini-game mastery.',
+    unlockHint: 'Reach 140 XP with Play & Mini-Games as your top care style.',
     primaryColor: '#5D9BE6',
     secondaryColor: '#EEF5FF',
     accentColor: '#F6C945',
@@ -194,6 +297,7 @@ export const SPECIES_CATALOG: Record<SpeciesId, SpeciesMeta> = {
     name: 'Mochi Bear',
     stage: 'adult',
     tagline: 'Cozy cloud-bear nurtured by restful comfort and treats.',
+    unlockHint: 'Reach 140 XP with Rest, Cozy Focus & Treats leading your care.',
     primaryColor: '#F2E5D5',
     secondaryColor: '#D8A28B',
     accentColor: '#E289A1',
@@ -204,6 +308,7 @@ export const SPECIES_CATALOG: Record<SpeciesId, SpeciesMeta> = {
     name: 'Moss Spirit',
     stage: 'adult',
     tagline: 'Serene botanical guardian raised in spotless harmony.',
+    unlockHint: 'Reach 140 XP with Cleanliness & Bubble Baths leading your care.',
     primaryColor: '#6DAE85',
     secondaryColor: '#EAF6EC',
     accentColor: '#E8C55A',
@@ -241,6 +346,24 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     title: 'Flow State',
     description: 'Complete a Cozy Focus session alongside your companion.',
     rewardCoins: 25,
+  },
+  {
+    id: 'first_expedition',
+    title: 'Pocket Explorer',
+    description: 'Complete your first Nova Expedition & story discovery.',
+    rewardCoins: 25,
+  },
+  {
+    id: 'master_chef',
+    title: 'Sanctuary Chef',
+    description: 'Craft a DIY gourmet recipe from expedition ingredients.',
+    rewardCoins: 25,
+  },
+  {
+    id: 'social_butterfly',
+    title: 'Warm Welcome',
+    description: 'Host a friend playdate in your sanctuary.',
+    rewardCoins: 20,
   },
   {
     id: 'teen_evolution',
