@@ -1,0 +1,6 @@
+dist/
+coverage/
+node_modules/
+android/
+package-lock.json
+public/sw.js

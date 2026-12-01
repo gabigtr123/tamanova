@@ -1,0 +1,33 @@
+name: Feature Request
+description: Suggest a new evolution form, room theme, mini-game, or improvement
+title: '[Feature]: '
+labels: ['enhancement']
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Idea Summary
+      description: Describe the feature or enhancement you would love to see in TamaNova.
+    validations:
+      required: true
+
+  - type: textarea
+    id: motivation
+    attributes:
+      label: Why is this valuable?
+      description: How does it make raising your virtual companion more fun or useful?
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Companion Evolution & Simulation
+        - Habitat Art & Customization
+        - Mini-Games
+        - Android / PWA Experience
+        - Accessibility & Sound
+    validations:
+      required: true

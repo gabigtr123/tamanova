@@ -1,0 +1,82 @@
+:root,
+:root[data-shell='ceramic'] {
+  --bg-backdrop: #e9e4d9;
+  --shell-bg: #f4f1ea;
+  --shell-surface: #fffcf7;
+  --shell-surface-alt: #ece7dc;
+  --shell-border: #dcd4c6;
+  --shell-bezel: #1f2630;
+  --ink-primary: #1f2421;
+  --ink-secondary: #5c635e;
+  --ink-muted: #848a85;
+  --accent: #e86a4a;
+  --accent-strong: #cf5435;
+  --accent-soft: rgba(232, 106, 74, 0.14);
+  --good: #4b946a;
+  --warn: #d99b2e;
+  --danger: #d4524a;
+  --sky: #4a8fe7;
+  --shadow-device: 0 24px 60px rgba(31, 36, 33, 0.16), 0 2px 8px rgba(31, 36, 33, 0.08);
+  --shadow-key: 0 2px 0 #d4cbb9, 0 4px 10px rgba(31, 36, 33, 0.06);
+  --shadow-key-active: 0 0 0 #d4cbb9, 0 1px 2px rgba(31, 36, 33, 0.08);
+}
+
+:root[data-shell='matcha'] {
+  --bg-backdrop: #dce5dd;
+  --shell-bg: #eaf0ea;
+  --shell-surface: #f8fbf8;
+  --shell-surface-alt: #dde6de;
+  --shell-border: #c8d6ca;
+  --shell-bezel: #1d2823;
+  --ink-primary: #1c2620;
+  --ink-secondary: #4d6054;
+  --ink-muted: #76887c;
+  --accent: #3d8b62;
+  --accent-strong: #2f724e;
+  --accent-soft: rgba(61, 139, 98, 0.14);
+  --shadow-key: 0 2px 0 #becdbf, 0 4px 10px rgba(28, 38, 32, 0.06);
+}
+
+:root[data-shell='slate'] {
+  --bg-backdrop: #14181d;
+  --shell-bg: #1e2329;
+  --shell-surface: #282f37;
+  --shell-surface-alt: #232930;
+  --shell-border: #363f4a;
+  --shell-bezel: #0f1318;
+  --ink-primary: #f2f1ec;
+  --ink-secondary: #adb5be;
+  --ink-muted: #7f8892;
+  --accent: #e6a94a;
+  --accent-strong: #d19334;
+  --accent-soft: rgba(230, 169, 74, 0.16);
+  --shadow-device: 0 28px 64px rgba(0, 0, 0, 0.45);
+  --shadow-key: 0 2px 0 #13171b, 0 4px 10px rgba(0, 0, 0, 0.25);
+}
+
+:root[data-shell='clay'] {
+  --bg-backdrop: #e6d6cc;
+  --shell-bg: #f3e5dc;
+  --shell-surface: #fdf7f3;
+  --shell-surface-alt: #e8d5c9;
+  --shell-border: #d9bfb0;
+  --shell-bezel: #271e1b;
+  --ink-primary: #291f1c;
+  --ink-secondary: #69534b;
+  --ink-muted: #937b72;
+  --accent: #c95238;
+  --accent-strong: #ae4129;
+  --accent-soft: rgba(201, 82, 56, 0.14);
+  --shadow-key: 0 2px 0 #d0b5a6, 0 4px 10px rgba(41, 31, 28, 0.07);
+}
+
+:root {
+  --font-display: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+  --font-body: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --radius-shell: 32px;
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+}
