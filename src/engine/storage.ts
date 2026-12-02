@@ -109,7 +109,9 @@ export function validateSaveData(raw: unknown): CompanionState | null {
       : base.journal,
     achievements: Array.isArray(raw.achievements) ? (raw.achievements as string[]) : [],
     unlockedRooms: Array.isArray(raw.unlockedRooms)
-      ? (raw.unlockedRooms as CompanionState['unlockedRooms'])
+      ? Array.from(
+          new Set([...(raw.unlockedRooms as CompanionState['unlockedRooms']), 'studio', 'oled'])
+        )
       : base.unlockedRooms,
     unlockedAccessories: Array.isArray(raw.unlockedAccessories)
       ? (raw.unlockedAccessories as CompanionState['unlockedAccessories'])

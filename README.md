@@ -12,9 +12,10 @@
 
 ---
 
-## Highlights (v3.0)
+## Highlights (v4.0)
 
-- **Studio-Grade 3D Clay Diorama & Companion Art** — Bespoke 512×512 vinyl/clay designer-toy figures for all 8 evolution forms + 4 studio 3D clay diorama sanctuaries (`Sunlit Loft`, `Sakura Terrace`, `Nordic Observatory`, `Botanical Glasshouse`), precached offline as lightweight WebP assets and animated at 60fps with spring physics and warm contact shadows.
+- **Real-Time 3D Sculpted Companions (Three.js WebGL)** — All 8 evolution forms (`Solar Egg`, `Sproutling`, `Kitspark`, `Puffkin`, `Solis Fox`, `Volt Lynx`, `Mochi Bear`, `Moss Spirit`) are sculpted in real-time 3D with velvety plush/clay PBR sheen, glossy eyes with dual specular catchlights, natural blinking, smooth 3D head/eye pointer tracking, wagging fluffy tails, waving arms, interactive drag-to-orbit peek, 3D accessories, and an automatic **3D Red Rain Umbrella** when it rains!
+- **Bright 3D Studio Loft + Pure OLED Black Studio** — Switch in 1 tap from the top HUD between a warm sunlit 3D studio with braided rug and a pitch-black **Pure OLED Studio** with dramatic 3-point Pixar lighting & crisp editorial callout typography (plus unlockable `Sakura Terrace`, `Nordic Observatory`, and `Botanical Glasshouse` 3D stages).
 - **Nova Expeditions & 2-Choice Story Discoveries** — Send your companion to `Cedar Woods`, `Sakura Market`, `Cloud Peak`, or `Starlight Pier` (`30s / 3m / 10m`, completes offline!) to experience interactive 2-choice stories, collect 12 souvenirs, and forage rare cooking ingredients.
 - **Daily Micro-Habits, 7-Day Mood Mosaic & Guided 4-4-4 Breathing** — Check off personal daily micro-habits, log your daily mood into a 7-day mosaic, or start a 60-second guided breathing session with a pulsing translucent halo synced to your companion.
 - **Interactive Placeable Sanctuary Props** — Place up to 2 animated props (`Vinyl Turntable`, `Matcha Tea Tray`, `Star Floor Cushion`, `Warm Paper Lamp`) directly on your sanctuary floorboards and tap them for cozy particles and chimes.

@@ -158,6 +158,7 @@ export default defineConfig({
     target: 'es2022',
     sourcemap: false,
     outDir: 'dist',
+    chunkSizeWarningLimit: 800,
   },
   plugins: [serviceWorkerPlugin()],
 });

@@ -5,6 +5,14 @@ All notable changes to **TamaNova** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.0.0] - 2026-12-01
+
+### Added
+
+- **Real-Time 3D Sculpted Companions (Three.js WebGL)**: Replaced static 2D sprite cutouts with real-time 3D sculpted PBR characters for all 8 evolution forms (`Solar Egg`, `Sproutling`, `Kitspark`, `Puffkin`, `Solis Fox`, `Volt Lynx`, `Mochi Bear`, `Moss Spirit`), featuring velvety plush/clay sheen materials, glossy eyes with dual specular catchlights, natural blinking, smooth 3D head/eye pointer tracking, animated ears, wagging fluffy tails, waving arms, and zero cutout artifacts.
+- **Pure OLED Black Studio + Bright 3D Studio Toggle**: New free `Pure OLED Studio` dark stage with dramatic 3-point Pixar lighting & crisp editorial typography callout, switchable in 1 tap directly from the top HUD alongside `Sunlit 3D Loft`, `Sakura Terrace`, `Nordic Observatory`, and `Botanical Glasshouse`.
+- **Real 3D Accessories, Contextual 3D Rain Umbrella & Interactive 3D Orbit Peek**: Sculpted 3D knit scarf, studio headphones, amber shades, brushed-gold crown, and floating halo that turn with the 3D head, an automatic 3D red rain umbrella whenever it rains, 3D interactive floor props (including a real warm `PointLight` on the paper lamp!), 3D dual-companion playdates, and gentle horizontal drag-to-orbit 3D inspection.
+
 ## [3.0.0] - 2026-12-01
 
 ### Added

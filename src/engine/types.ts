@@ -6,7 +6,7 @@ export type SpeciesId =
 export type MoodState =
   'ecstatic' | 'happy' | 'content' | 'hungry' | 'sleepy' | 'dirty' | 'sick' | 'sleeping';
 
-export type RoomThemeId = 'studio' | 'sakura' | 'observatory' | 'terrarium';
+export type RoomThemeId = 'studio' | 'oled' | 'sakura' | 'observatory' | 'terrarium';
 
 export type AccessoryId = 'none' | 'crown' | 'headphones' | 'scarf' | 'halo' | 'shades';
 

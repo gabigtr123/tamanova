@@ -183,10 +183,17 @@ export const SECRET_CODES: Record<
 export const ROOM_THEMES: readonly RoomThemeItem[] = [
   {
     id: 'studio',
-    name: 'Sunlit Loft',
+    name: 'Sunlit 3D Loft',
     cost: 0,
-    description: 'Arched plaster window, oak floorboards, and warm volumetric light.',
+    description: 'Warm sunlit plaster 3D studio with braided rug and soft golden light.',
     accent: '#E86A4A',
+  },
+  {
+    id: 'oled',
+    name: 'Pure OLED Studio',
+    cost: 0,
+    description: 'Pitch-black OLED minimalist stage with sculptural 3-point Pixar lighting.',
+    accent: '#8B7CF6',
   },
   {
     id: 'sakura',

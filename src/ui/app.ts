@@ -221,6 +221,9 @@ export class TamaNovaApp {
               <span class="coin-dot" aria-hidden="true"></span>
               <span id="coins-value">0</span>
             </div>
+            <button type="button" class="glass-pill glass-icon-btn" id="toggle-oled-btn" aria-label="Toggle Pure OLED Studio">
+              ${ICONS.contrast}
+            </button>
             <button type="button" class="glass-pill glass-icon-btn" id="settings-btn" aria-label="Open Settings">
               ${ICONS.settings}
             </button>
@@ -231,6 +234,7 @@ export class TamaNovaApp {
           <div id="focus-hud-slot"></div>
           <div id="status-pills-slot"></div>
           <div class="update-slot" id="update-banner-slot"></div>
+          <div class="companion-callout" id="companion-callout-slot" aria-live="polite"></div>
         </div>
 
         <section class="hud-bottom" aria-label="Companion Controls">
@@ -255,6 +259,7 @@ export class TamaNovaApp {
           </nav>
         </section>
 
+        <div class="dragged-food-ghost" id="dragged-food-ghost" hidden></div>
         <div class="toast-banner" id="toast-banner" role="status" aria-live="polite"></div>
         <div id="sheet-slot"></div>
       </main>
@@ -267,6 +272,18 @@ export class TamaNovaApp {
         onMessTap: () => this.handleCleanAction(),
         onBallHit: () => this.handleBallHit(),
         onPropTap: (propId) => this.showToast(PROP_TOASTS[propId]),
+        onCaptionChange: (caption) => {
+          const slot = this.root.querySelector<HTMLElement>('#companion-callout-slot');
+          if (!slot) return;
+          if (!caption) {
+            slot.innerHTML = '';
+            return;
+          }
+          slot.innerHTML = `
+            <span class="callout-tag">${escapeHtml(caption.tag)}</span>
+            <p class="callout-text">${escapeHtml(caption.text)}</p>
+          `;
+        },
       });
       this.renderer.start();
     }
@@ -283,6 +300,12 @@ export class TamaNovaApp {
 
     this.root.querySelector('#daily-gift-btn')?.addEventListener('click', () => {
       const { state, feedback } = claimDailyGift(this.state, Date.now());
+      this.applyActionResult(state, feedback);
+    });
+
+    this.root.querySelector('#toggle-oled-btn')?.addEventListener('click', () => {
+      const nextRoom: RoomThemeId = this.state.activeRoom === 'oled' ? 'studio' : 'oled';
+      const { state, feedback } = selectOrBuyRoom(this.state, nextRoom, Date.now());
       this.applyActionResult(state, feedback);
     });
 
@@ -581,6 +604,13 @@ export class TamaNovaApp {
         if (!dragging) return;
         if (Math.hypot(ev.clientX - startX, ev.clientY - startY) > 10) {
           this.renderer?.setDraggedFood(food, ev.clientX, ev.clientY);
+          const ghost = this.root.querySelector<HTMLElement>('#dragged-food-ghost');
+          if (ghost) {
+            ghost.hidden = false;
+            ghost.textContent = food.emoji;
+            ghost.style.left = `${ev.clientX}px`;
+            ghost.style.top = `${ev.clientY}px`;
+          }
         }
       });
 
@@ -590,6 +620,8 @@ export class TamaNovaApp {
         const moved = Math.hypot(ev.clientX - startX, ev.clientY - startY);
         const overPet = this.renderer?.isOverCompanion(ev.clientX, ev.clientY) ?? false;
         this.renderer?.setDraggedFood(null);
+        const ghost = this.root.querySelector<HTMLElement>('#dragged-food-ghost');
+        if (ghost) ghost.hidden = true;
 
         // Tap (< 10px) OR dropped directly onto the companion feeds it!
         if (moved < 10 || overPet) {
@@ -601,11 +633,28 @@ export class TamaNovaApp {
       btn.addEventListener('pointercancel', () => {
         dragging = false;
         this.renderer?.setDraggedFood(null);
+        const ghost = this.root.querySelector<HTMLElement>('#dragged-food-ghost');
+        if (ghost) ghost.hidden = true;
       });
     });
   }
 
   private syncUI(): void {
+    const isDarkStage =
+      this.state.activeRoom === 'oled' ||
+      this.state.activeRoom === 'observatory' ||
+      this.state.isSleeping;
+    document.documentElement.dataset.stageTone = isDarkStage ? 'dark' : 'light';
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute(
+        'content',
+        this.state.activeRoom === 'oled'
+          ? '#040406'
+          : SHELL_THEME_COLORS[this.state.settings.shellTheme].metaTheme
+      );
+    }
+
     const nameEl = this.root.querySelector('#pet-name-heading');
     const subEl = this.root.querySelector('#pet-sub-tag');
     const coinsEl = this.root.querySelector('#coins-value');
@@ -1962,7 +2011,11 @@ export class TamaNovaApp {
 
   private async handleShareSnapshot(): Promise<void> {
     soundEngine.playTap();
-    const blob = await renderStudioSnapshotBlob(this.state, this.activeVisitor);
+    const blob = await renderStudioSnapshotBlob(
+      this.state,
+      this.activeVisitor,
+      this.renderer?.getCanvasElement()
+    );
     if (!blob) {
       this.showToast('Could not generate Studio Snapshot.');
       return;

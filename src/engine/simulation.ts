@@ -104,7 +104,7 @@ export function createInitialState(name = 'Nova', nowMs = Date.now()): Companion
     totalFeeds: 0,
     totalCleans: 0,
     activeRoom: 'studio',
-    unlockedRooms: ['studio'],
+    unlockedRooms: ['studio', 'oled'],
     activeAccessory: 'none',
     unlockedAccessories: ['none'],
     activeProps: [],
